@@ -139,3 +139,10 @@ gates:
 - Yang dibuat: `server-main.ts` baca `HADAM_DEFAULT_PROVIDER`/`HADAM_DEFAULT_MODEL` -> AgentService preferredProvider/preferredModel; `docker/compose.yaml` + `docker/README.md` dokumentasi
 - Keputusan: model default via env (tanpa ubah kode); agent existing tetap model lama, ubah per-agent di APK atau buat baru. Model generate = pilih provider/model pendukung.
 - Route admin/hiddenAgent 500 non-fatal (butuh layanan admin lengkap); admin stub Proxy diregresi & di-revert. Turn OpenCode tetap sukses.
+
+## Custom provider (omniroute) — 2026-12-04
+- Status: tervalidasi (seed runtime)
+- Yang dibuat: `server-main.ts` wire CustomProviderStore + ProviderCredentialStore + credentials ke AgentService; `seedCustomProvider` (fetch `/v1/models`, fallback placeholder); env HADAM_CUSTOM_PROVIDER_ID/NAME/BASE_URL/KEY; compose env
+- Bukti: `Custom provider ready: Omniroute (1 models)`, file `openbot-custom-providers-v1.json` secret terenkripsi (obk1)
+- Keamanan: API key TIDAK di-commit (repo publik); via env HADAM_CUSTOM_PROVIDER_KEY di NAS (.env gitignored). Base URL 192.168.0.251:20129 reachable dari NAS (fetch models nyata saat runtime di NAS).
+- Sisa: rebuild di NAS + set key -> Omniroute muncul di picker APK.

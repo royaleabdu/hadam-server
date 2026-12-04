@@ -12,6 +12,10 @@ services:
       HADAM_VERSION: 0.0.0
       HADAM_DEFAULT_PROVIDER: opencode
       HADAM_DEFAULT_MODEL: opencode/deepseek-v4.1-flash-free
+      HADAM_CUSTOM_PROVIDER_ID: omniroute
+      HADAM_CUSTOM_PROVIDER_NAME: Omniroute
+      HADAM_CUSTOM_PROVIDER_BASE_URL: http://192.168.0.251:20129/v1
+      HADAM_CUSTOM_PROVIDER_KEY: ${HADAM_CUSTOM_PROVIDER_KEY:-}
     volumes:
       - hadam-data:/data
     shm_size: 256mb

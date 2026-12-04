@@ -16,6 +16,13 @@ import { NodeTeamWebRtcBridge } from "./node-team-webrtc-bridge";
 import { createHeadlessCentralAuthManager } from "./account-access";
 import { createControlServer, type ControlServer } from "./control-server";
 import { createHostStub } from "./host-stub";
+import { createHeadlessSecretStorage, SECRET_STORAGE_KEY_FILE } from "./secret-storage";
+import { CustomProviderStore } from "../main/custom-provider-store";
+import { ProviderCredentialStore } from "../main/provider-credential-store";
+import { sourceText } from "@openbot/i18n/source";
+
+const CUSTOM_PROVIDERS_FILE = "openbot-custom-providers-v1.json";
+const PROVIDER_CREDENTIAL_FILE = "openbot-provider-credentials-v1.json";
 
 const logger = createOpenBotLogger("server-main");
 const VERSION = process.env.HADAM_VERSION?.trim() || "0.0.0";
@@ -46,6 +53,32 @@ interface Stack {
   identity: { serverId: string; serverName: string; publicKey: string };
 }
 
+async function fetchCustomModels(baseUrl: string): Promise<{ id: string; name: string }[]> {
+  try {
+    const response = await fetch(`${baseUrl.replace(/\/+$/u, "")}/models`, { signal: AbortSignal.timeout(5_000) });
+    if (!response.ok) throw new Error(`models ${response.status}`);
+    const body = (await response.json()) as { data?: { id?: unknown; name?: unknown }[] };
+    const models = (body.data ?? [])
+      .filter((model) => typeof model.id === "string")
+      .map((model) => ({ id: model.id as string, name: typeof model.name === "string" ? model.name : (model.id as string) }));
+    if (models.length > 0) return models;
+  } catch {
+    logger.warn("Could not list models from the custom provider; using a placeholder.");
+  }
+  return [{ id: "default", name: "Default" }];
+}
+
+async function seedCustomProvider(customProviders: CustomProviderStore): Promise<void> {
+  const id = process.env.HADAM_CUSTOM_PROVIDER_ID?.trim() || "omniroute";
+  if (customProviders.configs().some((config) => config.id === id)) return;
+  const baseUrl = process.env.HADAM_CUSTOM_PROVIDER_BASE_URL?.trim() || "http://192.168.0.251:20129/v1";
+  const apiKey = process.env.HADAM_CUSTOM_PROVIDER_KEY?.trim() || null;
+  const name = process.env.HADAM_CUSTOM_PROVIDER_NAME?.trim() || "Omniroute";
+  const models = await fetchCustomModels(baseUrl);
+  await Effect.runPromise(customProviders.save({ id, name, baseUrl, apiKey, models, headers: [] }));
+  logger.info(`Custom provider ready: ${name} (${models.length} models).`);
+}
+
 async function buildStack(): Promise<Stack> {
   const dir = dataDir();
   const database = new OpenBotDatabase(dir, null);
@@ -53,10 +86,27 @@ async function buildStack(): Promise<Stack> {
   await Effect.runPromise(store.initialize());
   const mailbox = new MailboxStore(dir, store.sharedRoot, store.database);
   await Effect.runPromise(mailbox.initialize());
+
+  const cipher = createHeadlessSecretStorage({ keyPath: join(dir, SECRET_STORAGE_KEY_FILE) }).cipher(() =>
+    sourceText("error.app.macSecureStorageUnavailable"),
+  );
+  const customProviders = new CustomProviderStore({ path: join(dir, CUSTOM_PROVIDERS_FILE), cipher });
+  await Effect.runPromise(customProviders.load());
+  const providerCredentials = new ProviderCredentialStore(join(dir, PROVIDER_CREDENTIAL_FILE), cipher);
+  await Effect.runPromise(providerCredentials.load());
+  await seedCustomProvider(customProviders);
+
+  const credentials = {
+    apiKey: (provider: string) => providerCredentials.get(provider as never),
+    customProviders: () => customProviders.configs(),
+    mcpServers: () => [],
+  };
+
   const agents = new AgentService({
     store,
     mailbox,
     browser: makeStub() as never,
+    credentials: credentials as never,
     ...(process.env.HADAM_DEFAULT_PROVIDER ? { preferredProvider: process.env.HADAM_DEFAULT_PROVIDER as never } : {}),
     ...(process.env.HADAM_DEFAULT_MODEL ? { preferredModel: process.env.HADAM_DEFAULT_MODEL as never } : {}),
   });
