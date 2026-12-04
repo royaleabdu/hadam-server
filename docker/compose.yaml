@@ -1,0 +1,19 @@
+services:
+  hadam:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: hadam-server:latest
+    container_name: hadam
+    restart: unless-stopped
+    environment:
+      OPENBOT_AUTH_API_URL: https://api.openbot.run
+      OPENBOT_REMOTE_SIGNAL_URL: wss://signal.openbot.run/v1/signal
+      HADAM_VERSION: 0.0.0
+    volumes:
+      - hadam-data:/data
+    shm_size: 256mb
+    stop_grace_period: 60s
+
+volumes:
+  hadam-data:

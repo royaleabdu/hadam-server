@@ -1,0 +1,123 @@
+# Progress
+
+> Catatan eksekusi. Belum ada langkah kode yang dijalankan — dokumen dibuat lebih dulu (SOP Epic).
+
+## Penyiapan dokumen — 2026-12-04
+- Status: tervalidasi (recon + arsitektur + PRD + design + tech stack + plan)
+- Yang dibuat: `replica/recon.md`, `replica/features.csv`, `replica/architecture.md`, `docs/PRD.md`, `docs/design-document.md`, `docs/tech-stack.md`, `docs/implementation-plan.md`, `docs/memory-bank/*`
+- Bukti: analisis coupling Electron (subagent) — Team API/control/SQLite/auth bebas Electron; WebRTC host terikat Electron (satu proyek rekayasa utama)
+- Keputusan: fork komponen server; pairing via openbot.run; OpenCode; NAS x86_64
+- Masalah: belum ada — menunggu gate G0–G3 & mulai Langkah 1
+
+## Gate (Epic)
+gates:
+  g0: { status: PASS, tanggal: 2026-12-04, bukti: "docs/PRD.md#must-have-mvp — REQ-001..008 punya ID, kriteria uji, prioritas; open question ditangani via spike Langkah 3/4" }
+  g1: { status: PASS, tanggal: 2026-12-04, bukti: "docs/PRD.md — tiap must-have punya kriteria sukses + metrik" }
+  g2: { status: PASS, tanggal: 2026-12-04, bukti: "review independen (subagent) — B1 resolved (gerbang protokol 1.5), N1/N2/O1 teratasi; G2+G3 PASS" }
+  g3: { status: PASS, tanggal: 2026-12-04, bukti: "docs/implementation-plan.md — REQ-001..008 tercakup Langkah 1..8; 8 langkah dalam 1 epic; di luar scope (UI/ComputerUse/self-host) tak masuk plan" }
+  g4: { status: PASS, tanggal: 2026-12-04, bukti: "kontrak Team API beku dimiliki packages/contracts; antarmuka TeamWebRtcBridge dimiliki src/main (Node bridge harus cocok); konsumen gateway/peer" }
+  g5: { status: BELUM, alasan: "setelah implementasi" }
+
+## Langkah 1: Bootstrap fork & workspace build — 2026-12-04
+- Status: tervalidasi
+- Yang dibuat: `package.json` ramping (tanpa Electron/postinstall; workspace 6 paket server), `bun.lock`, `node_modules`; salinan `src/backend`, `src/main`, `src/preload`, `packages/*`, `scripts`, config
+- Bukti: `bun install` -> 291 paket, Saved lockfile; `bun run --cwd packages/contracts typecheck` -> exit 0 (paket murni tanpa Electron)
+- Keputusan: tsrs ditambahkan (dibutuhkan type-checker); vitest ke catalog (devDep logging)
+- Masalah: typecheck `src/main/**` penuh (tsconfig.node) akan gagal karena impor Electron/renderer — file Electron-bound baru dipakai/diganti di Langkah 2+; DITUNDA (bukan error Langkah 1). Postinstall native (esbuild/koffi) diblokir, belum relevan.
+
+## Langkah 2: Entry headless + control socket — 2026-12-04
+- Status: tervalidasi (runtime)
+- Yang dibuat: `src/headless/entry.ts`, `control-server.ts` (HTTP status+login, Unix socket / TCP dev), `host-stub.ts` (HeadlessHost minimal), `account-access.ts` (CentralAuthManager + fetch Node), `secret-storage.ts` (keyring AES-256-GCM `obk1`, tanpa Electron), `electron-shim.d.ts`, `tsconfig.headless.json`
+- Bukti: `HADAM_CONTROL_TCP=3199 bun src/headless/entry.ts` -> `curl.exe .../v1/status` -> `version=0.0.0 / account=signed_out / server=unconfigured`
+- Keputusan (penyempurnaan plan): reuse `ServerMode`/`HostService`/`src/backend` penuh DITUNDA ke Langkah 5 (graf tipe menarik browser/whatsapp/brand/cli). Langkah 2 pakai control server minimal (reuse `CentralAuthManager` ringan). Typecheck penuh headless terhalang tsrs(TS7-dev)+shim `electron` di Windows (lib/never) — verifikasi definitif = runtime Linux (Langkah 7).
+- Masalah: typecheck headless belum hijau (tooling tsrs+shim); runtime TCP hijau. Unix-socket path diverifikasi di Linux (Langkah 7).
+
+## Langkah 4: Sign-in akun openbot.run — 2026-12-04
+- Status: tervalidasi (runtime, layanan asli)
+- Yang dibuat: `control-server.ts` login_start/login_verify (async Effect.runPromise); reuse `CentralAuthManager`
+- Bukti: `POST /v1/login/start` -> challenge; `POST /v1/login/verify` (kode email) -> `account=signed_in email=royaleabdu@gmail.com`
+- Keputusan: sesi terenkripsi tersimpan di HADAM_DATA_DIR (keyring `obk1`); `confirmSessionAtStart:false` -> auto-load saat restart
+- Masalah: akun pribadi user (royaleabdu@gmail.com); untuk produksi pindah ke /data di NAS
+
+## Langkah 3 (spike): Node WebRTC transport loopback — 2026-12-04
+- Status: tervalidasi (runtime)
+- Yang dibuat: `scripts/webrtc-loopback-spike.ts`, dep `node-datachannel@0.33.7` (import `node-datachannel/polyfill`)
+- Bukti: `bun scripts/webrtc-loopback-spike.ts` -> host+client PC, data channel `rpc`, kirim/terima -> `LOOPBACK_OK`
+- Keputusan: polyfill node-datachannel = API WebRTC browser (Promise) -> port state-machine renderer hampir langsung (ganti global RTCPeerConnection/WebSocket). Full `NodeTeamWebRtcBridge` + Signal = build berikutnya.
+
+## Langkah 3 (bridge): NodeTeamWebRtcBridge host — 2026-12-04
+- Status: tervalidasi (runtime, offline)
+- Yang dibuat: `src/headless/node-team-webrtc-bridge.ts` (EventEmitter + Effect methods, peran host, Signal ws, offer/answer/ICE, 4 data channel, framing encode/decode), `scripts/headless-bridge-loopback-e2e.ts` (fake Signal relay + client)
+- Bukti: `bun scripts/headless-bridge-loopback-e2e.ts` -> client→host `hello-from-client`, host→client `hello-from-host`, `BRIDGE_LOOPBACK_OK`
+- Keputusan: `encodeTeamWebRtcPayload(data, maxMessageSize)` -> array frame, kirim tiap frame; clients keyed by client.id. Dipangkas (slice): egress, reconfirm, path-recovery, ICE-restart loop, transport-progress — untuk hardening berikutnya.
+- Masalah: belum diuji dengan Signal openbot.run nyata (butuh gateway+publish, Langkah 5) & protokol APK (Langkah 1.5).
+
+## Langkah 5 (enabler): electron runtime stub + path mapping — 2026-12-04
+- Status: tervalidasi (runtime)
+- Yang dibuat: `src/headless/electron-runtime-stub.ts` (Proxy no-op universal), `tsconfig.json` paths `electron` -> stub, `scripts/electron-stub-load-test.ts`
+- Bukti: `bun scripts/electron-stub-load-test.ts` -> `TEAM_STORE_LOADED function openbot-team-server-v2.json` (team-store transitif impor electron, kini load headless)
+- Keputusan: reuse modul OpenBot asli (TeamStore/gateway/HostService/src/backend) headless via stub; typecheck `electron-shim.d.ts` bisa diganti stub .ts. Langkah 5 wiring penuh (gateway+TeamApiServer+backend+OpenCode) = effort berikutnya, kini feasible.
+- Masalah: module-scope electron usage (mis. app.getPath) mengembalikan proxy; perlu dipastikan tak ada efek samping saat load penuh.
+
+## Langkah 5 (publish credential): identity + registrasi host — 2026-12-04
+- Status: sebagian (identity OK; registrasi host = orkestrasi berikutnya)
+- Yang dibuat: `scripts/headless-publish-credential-e2e.ts` (TeamStore.initialize + configure + issueRemoteHostTicket)
+- Bukti: `IDENTITY_CREATED` (store.configure "Hadam Server"); `issueRemoteHostTicket` gagal `hostCredentialUnavailable`
+- Temuan: publish butuh `registerRemoteHost({hostId, name, ownerMembershipId, devicePublicKey})` -> machineToken, lalu `issueRemoteHostTicket`. `ownerMembershipId`/`devicePublicKey` dirangkai oleh `HostService.configureWithAccount`/`start`. Merakit manual rapuh -> pakai `HostService` asli (kini loadable headless via electron stub) dengan stub deps backend. Itu Langkah 5 inti berikutnya.
+- Catatan: `store.initialize()` (bukan loadReadOnly) untuk setup; nama server 6-32 char.
+
+## Langkah 5/1.5 (publish): host online di Signal — 2026-12-04
+- Status: tervalidasi (runtime, layanan asli openbot.run)
+- Yang dibuat: `scripts/headless-publish-e2e.ts` (registerRemoteHost publik + issueRemoteHostTicket + TeamWebRtcHostGateway asli + NodeTeamWebRtcBridge + API lokal minimal)
+- Bukti: `HOST_REGISTERED ab2f2151-...`, `SIGNAL_URL wss://signal-sg.openbot.run/v1/signal`, `PUBLISH_SIGNAL_READY`, `PUBLISH_OK`
+- Keputusan: publish via API publik (store.getOwnerMemberId + getIdentity + centralAuth.registerRemoteHost/issueRemoteHostTicket) + gateway asli; tak perlu HostService penuh. Host kini muncul di daftar server akun user.
+- Sisa: Team API + agent runtime (OpenCode) agar APK bisa chat; Docker (Langkah 7); hardening (reconnect/ICE-restart/egress).
+
+## Langkah 5b (DB headless): openbot.db — 2026-12-04
+- Status: tervalidasi (runtime)
+- Yang dibuat: `scripts/headless-db-open-e2e.ts` (DatabaseCore + node:sqlite, checkIntegrity:null)
+- Bukti: `DB_TABLES 110`, `DB_AGENTS 0`, `DB_OPEN_OK` (suite migrasi penuh jalan headless di HADAM_DATA_DIR)
+- Keputusan: `checkIntegrity:null` -> lewati proses DB host (utilityProcess) untuk open; migrasi penuh tetap jalan. Fondasi SQLite AgentService terbukti.
+- Sisa poin 1: konstruksi `AgentService` (±100 dep: mailbox, providerRuntimes, credentials, computer-use stub) + `TeamApiServer` wiring ke localApiPort + provider OpenCode. = port application-services, effort terfokus berikutnya.
+
+## Langkah 5b (mailbox headless): AgentStore + MailboxStore — 2026-12-04
+- Status: tervalidasi (runtime)
+- Yang dibuat: `scripts/headless-mailbox-e2e.ts` (OpenBotDatabase + AgentStore + MailboxStore)
+- Bukti: `MAILBOX_INITIALIZED`, `MAILBOX_OK`
+- Keputusan: rantai `OpenBotDatabase(dataDir,null)` -> `AgentStore(dataDir, openbotRoot, db)` -> `MailboxStore(dataDir, store.sharedRoot, store.database)` semua headless. sharedRoot dobel "OpenBot" (kosmetik, openbotRoot param). Sub-sistem mailbox poin 1 selesai.
+- Sisa poin 1: provider runtimes -> AgentService -> TeamApiServer -> OpenCode turn.
+
+## Langkah 5b (provider runtimes headless) — 2026-12-04
+- Status: tervalidasi (runtime)
+- Yang dibuat: `scripts/headless-provider-runtimes-e2e.ts` (ProviderRuntimeManager + providerRuntimeRoot)
+- Bukti: `PROVIDER_RUNTIMES_OK` (0 provider di data dir test; deteksi lokal)
+- Keputusan: ProviderRuntimeManager bebas Electron, opsi {root, downloadRoot} cukup; initialize() deteksi CLI lokal. Sub-sistem selesai.
+- Sisa poin 1: AgentService (±100 dep) -> TeamApiServer -> OpenCode. OpenCode perlu CLI ter-pin (native-runtime) saat runtime.
+
+## Langkah 5b (AgentService headless) — 2026-12-04
+- Status: tervalidasi (runtime)
+- Yang dibuat: `scripts/headless-agent-service-e2e.ts` (OpenBotDatabase+AgentStore+MailboxStore+AgentService), `resources/plugin-catalog/catalog.json` stub `{"plugins":[]}`
+- Bukti: `AGENT_SERVICE_OK`, `AGENTS 0` (semua provider dicek; belum ter-install)
+- Keputusan: AgentServiceOptions hanya 3 wajib (store, mailbox, browser); browser = Proxy no-op. openbot-tools butuh catalog.json stub. Konstruksi terbesar selesai headless.
+- Sisa poin 1: TeamApiServer wiring ke localApiPort (deps inti siap) -> install/pin OpenCode -> 1 turn.
+
+## Langkah 5b (TeamApiServer headless) — 2026-12-04
+- Status: tervalidasi (runtime)
+- Yang dibuat: `scripts/headless-team-api-e2e.ts` (TeamStore+AgentStore+Mailbox+AgentService+TeamApiServer)
+- Bukti: `API_PORT 59596`, `COMPAT 200`, `AGENTS_ROUTE 426` (protokol gate), `TEAM_API_OK`
+- Keputusan: TeamApiOptions wajib {store:TeamStore, agents:AgentService, mailbox, browser:stub}; start() listenLoopback -> port. Tanpa header protokol /v1/agents -> 426 (benar). Team API nyata headless.
+- Sisa poin 1: integrasi TeamApiServer ke localApiPort publish -> APK buka server (0 agent) -> pin OpenCode -> 1 turn. Lalu Docker (Langkah 7).
+
+## Langkah 5 (integrasi host online + Team API) — 2026-12-04
+- Status: tervalidasi (runtime, layanan asli)
+- Yang dibuat: `scripts/headless-host-e2e.ts` (DB+AgentStore+TeamStore+Mailbox+AgentService+TeamApiServer+gateway+Signal)
+- Bukti: `HOST_REGISTERED`, `LOCAL_API_PORT 59693`, `HOST_ONLINE`, `INTEGRATED_HOST_OK`
+- Keputusan: stack headless lengkap jalan; TeamApiServer nyata di localApiPort; host online di Signal. APK buka server via Team API asli (0 agent).
+- Sisa: pin OpenCode + createAgent + 1 turn (butuh CLI ter-download) -> Docker (Langkah 7) -> hardening -> rebrand model.
+
+## Langkah 7 (Docker Synology) — 2026-12-04
+- Status: tervalidasi (entry headless); image build belum (butuh Docker di Synology)
+- Yang dibuat: `src/headless/server-main.ts` (produksi persisten: control socket Unix + publishLoop auto-reconnect + OpenCode via OPENBOT_OPENCODE_PATH), `docker/Dockerfile` (node:24 + bun + opencode-ai, tanpa Electron/seccomp), `docker/compose.yaml`, `.dockerignore`, `docker/README.md`
+- Bukti: `HADAM_CONTROL_TCP=3201 bun src/headless/server-main.ts` -> control jawab status (signed_in), log `Host is online on Signal`
+- Keputusan: base node:24-bookworm-slim + `npm i -g bun opencode-ai` (OpenCode di PATH, provider detection menemukannya); HADAM_DATA_DIR=/data volume; user uid 1000; tini. Build image di Synology: `docker compose -f docker/compose.yaml build && up -d`.
+- Sisa: build image di Synology -> `docker exec hadam bun /app/src/headless/... login` (atau control socket) -> APK pair -> 1 turn OpenCode nyata; hardening (ICE-restart/egress penuh); rebrand model (tahap brand).

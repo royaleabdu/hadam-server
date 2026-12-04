@@ -1,0 +1,20 @@
+feature,area,priority,original,clone,notes
+Headless host runtime (tanpa Electron),server,must,yes,no,server-mode tanpa Xvfb/Electron
+Sign-in ke akun (email/klaim) via account service,server,must,yes,no,control socket P01/P02
+Connect ke Signal + WebRTC remote access,server,must,yes,no,P03
+Team API host routes kompatibel APK v1.4.15,server,must,yes,no,protokol beku 60 hari
+Agent runtime (provider CLI, queue, SQLite),server,must,yes,no,src/backend
+Workspace + file + attachments di /data,server,must,yes,no,volume NAS
+Mobile Connect QR pairing,server,must,yes,no,tiket 2 menit
+Docker image tanpa seccomp user-namespace,deploy,must,yes,no,alasan utama project
+Control socket commands (status/login/logout/name),server,should,yes,no,curl only
+Memory guards + turn limit,server,should,yes,no,hosted-servers memory
+Auto-reconnect + restart recovery,server,should,yes,no,crash-safe
+Rebrand model ke model generate,brand,could,yes,no,user ganti di tahap brand
+Self-host account service + Signal + TURN sendiri,deploy,could,yes,skip,perlu APK build ulang; issue #1263
+Computer Use / remote desktop,server,could,yes,skip,butuh display, tak untuk NAS
+Embedded browser Chromium,server,could,yes,skip,butuh display
+Renderer SolidJS UI,ui,could,yes,skip,tidak untuk server headless
+Cloudflare billing/Stripe,accounts,could,yes,skip,di luar kebutuhan
+Slack/Discord/Telegram/WhatsApp relay,messaging,could,yes,skip,di luar kebutuhan
+Marketplace + mobile OTA,distribution,could,yes,skip,di luar kebutuhan

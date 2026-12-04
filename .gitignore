@@ -1,0 +1,13 @@
+node_modules/
+.openbot-ref/
+.openbot-build/
+.claude/
+*.apk
+*.log
+.env
+.env.*
+.openbot/
+data/
+replica/screens/
+.DS_Store
+Thumbs.db

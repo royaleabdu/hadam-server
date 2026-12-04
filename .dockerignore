@@ -1,0 +1,8 @@
+.git
+.openbot-ref
+node_modules
+replica
+docs
+*.apk
+.openbot-build
+.claude
