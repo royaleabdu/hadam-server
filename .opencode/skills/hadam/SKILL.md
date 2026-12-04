@@ -1,0 +1,96 @@
+---
+name: hadam
+description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini dan butuh konteks: docs apa yang ada dan di mana, perintah build/test/run yang sudah terverifikasi, keputusan penting, atau kegagalan yang pernah terjadi beserta solusinya. Baca sebelum mencari docs atau men-debug masalah. Jangan dipakai untuk project lain. Pembaruan lewat skill global faham-project. Triggers: konteks Hadam, memori Hadam, project memory hadam, riwayat kegagalan Hadam."
+---
+
+# Memori Project: Hadam
+
+- **Nama project:** Hadam
+- **Slug:** hadam
+- **Dibuat:** 2026-12-04
+- **Terakhir diperbarui:** 2026-12-04
+- **last_scanned_commit:** f67ed74
+- **last_scanned_at:** 2026-12-04
+- **Pengelola:** faham-project
+
+> Skill ini adalah memori project. Dokumen produksi tetap di `docs/` dan dikelola lewat `opencode-coding-sop`.
+>
+> **Keamanan:** dilarang menulis secret, token, isi `.env`, atau path pribadi di file ini (file ini bisa ter-commit). Pakai path relatif. Untuk `.env` cukup catat bahwa file itu ada.
+
+## Cara memakai memori ini
+
+- Sebelum mencari docs, cek **Registri docs**.
+- Sebelum menjalankan build/test/run, pakai perintah di **Kapabilitas** (perhatikan statusnya).
+- Sebelum men-debug, cek **Kegagalan & solusi**, terutama entri `recurring`.
+- Memori ini diperbarui manual lewat skill global `faham-project`.
+
+## 1. Registri docs
+
+| Path | Jenis | Status | Dicek | Catatan |
+|---|---|---|---|---|
+| `AGENTS.md` | operating rules | ada | 2026-12-04 | aturan SOP project |
+| `docs/PRD.md` | PRD | ada | 2026-12-04 | REQ-001..008 |
+| `docs/design-document.md` | design | ada | 2026-12-04 | |
+| `docs/tech-stack.md` | tech stack | ada | 2026-12-04 | |
+| `docs/implementation-plan.md` | plan | ada | 2026-12-04 | 8 langkah |
+| `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-04 | log eksekusi |
+| `docs/memory-bank/architecture.md` | memory-bank | ada | 2026-12-04 | peta file |
+| `replica/recon.md` | recon | ada | 2026-12-04 | |
+| `replica/architecture.md` | architecture | ada | 2026-12-04 | |
+| `replica/features.csv` | feature matrix | ada | 2026-12-04 | |
+| `docker/README.md` | deploy | ada | 2026-12-04 | build/run/login |
+| `README.md` | product | hilang | 2026-12-04 | belum dibuat |
+
+## 2. Kapabilitas
+
+| Aspek | Perintah / nilai | Status | Diverifikasi |
+|---|---|---|---|
+| Stack | Bun 1.4.2 + Node 24, TS, Effect 4, SQLite node:sqlite, ws, node-datachannel | - | - |
+| Entry point | `src/headless/server-main.ts` (headless, tanpa Electron) | - | - |
+| Install | `bun install --frozen-lockfile` | verified | 2026-12-04 |
+| Typecheck (paket) | `bun run --cwd packages/contracts typecheck` | verified | 2026-12-04 |
+| E2E | `bun scripts/headless-*-e2e.ts` (loopback/publish/db/team-api) | verified | 2026-12-04 |
+| Build image | `docker compose -f docker/compose.yaml build` (node:24+bun+opencode-ai) | verified | 2026-12-04 (Synology x86_64) |
+| Run | Docker Synology; pairing APK via akun openbot.run; turn OpenCode | verified | 2026-12-04 |
+| Custom LLM | provider custom OpenAI-compatible (env HADAM_CUSTOM_PROVIDER_*) | verified | 2026-12-04 |
+
+## 3. Keputusan penting
+
+| Tanggal | Keputusan | Alasan | Ref |
+|---|---|---|---|
+| 2026-12-04 | Fork komponen server (bukan clean-room) | reuse kode OpenBot, non-komersial | replica/architecture.md |
+| 2026-12-04 | Pairing via akun openbot.run | APK stock selalu pakai openbot.run | docs/PRD.md |
+| 2026-12-04 | Provider default OpenCode | free, tanpa sign-in | docs/tech-stack.md |
+| 2026-12-04 | Model default via env HADAM_DEFAULT_MODEL | ganti model tanpa ubah kode | docker/README.md |
+| 2026-12-04 | API key custom TIDAK di-commit | repo publik | docker/compose.yaml |
+
+## 4. Kegagalan & solusi
+
+| ID | Masalah | Penyebab | Solusi | Status | Tag | Ref | Muncul |
+|---|---|---|---|---|---|---|---|
+| F-001 | Docker build gagal UID 1000 unique | image node punya user 1000 | openbot uid 1001 | resolved | docker | docker/Dockerfile | 1x (2026-12-04) |
+| F-002 | APK "server offline" saat auth | bridge emit fingerprint DTLS kosong | hitung dari SDP saat 4 channel open | resolved | webrtc | src/headless/node-team-webrtc-bridge.ts | 1x (2026-12-04) |
+| F-003 | Container crash loop di seed | save() pada provider existing throw | seed best-effort (try/catch, skip if exists) | resolved | custom-provider | src/headless/server-main.ts | 1x (2026-12-04) |
+| F-004 | Custom provider model kosong | /v1/models butuh auth / kosong | seed manual via HADAM_CUSTOM_PROVIDER_MODELS | resolved | custom-provider | docker/compose.yaml | 1x (2026-12-04) |
+| F-005 | Route admin/hiddenAgent 500 | AgentService dep minimal (admin undefined) | non-fatal; butuh layanan admin lengkap | open | team-api | src/main/team-api/provider-visibility.ts | 1x (2026-12-04) |
+
+## 5. Catatan sesi
+
+### 2026-12-04 - sesi
+- Commit: f67ed74
+- Tujuan: replika OpenBot headless untuk Synology + pairing APK + custom LLM.
+- Yang dikerjakan: recon→docker; server headless online; APK connect; turn OpenCode; custom provider omniroute (FreeH/Ernie).
+- Hasil terverifikasi: `INTEGRATED_HOST_OK`, `BRIDGE_LOOPBACK_OK`, `DB_OPEN_OK`, `TEAM_API_OK`, turn OpenCode completed, APK connect.
+- Sisa / blocker: route admin/hiddenAgent 500 non-fatal; hardening ICE-restart/egress; rebrand nama/palette/logo.
+
+## 6. Arsip
+
+Batas file ini sekitar 150 baris. Bagian ini hanya diisi setelah arsip pertama dibuat.
+
+- `references/history.md`: catatan sesi lama.
+- `references/failures.md`: kegagalan `resolved` lama.
+
+## 7. Pointer
+
+- Urusan dokumen produksi (PRD, design, tech stack, implementation plan, memory-bank) → skill **opencode-coding-sop**.
+- Pengelolaan memori ini → skill global **faham-project**.

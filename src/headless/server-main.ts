@@ -89,8 +89,27 @@ async function seedCustomProvider(customProviders: CustomProviderStore): Promise
             return { id: modelId, name: modelName || modelId };
           })
       : await fetchCustomModels(baseUrl, apiKey);
-    if (existing && existing.models[0]?.id === models[0]?.id && models[0]?.id !== "default") return;
-    if (existing) return;
+    if (models.length === 0) return;
+    if (existing) {
+      const sameModels =
+        existing.models.length === models.length &&
+        existing.models.every((model, index) => model.id === models[index]?.id);
+      if (sameModels) {
+        logger.info(`Custom provider already up to date: ${name} (${models.length} models).`);
+        return;
+      }
+      await Effect.runPromise(
+        customProviders.update({
+          id,
+          name: existing.name || name,
+          baseUrl: existing.baseUrl || baseUrl,
+          models,
+          ...(existing.apiKey ? {} : apiKey ? { apiKey } : {}),
+        }),
+      );
+      logger.info(`Custom provider updated: ${name} (${models.length} models).`);
+      return;
+    }
     await Effect.runPromise(customProviders.save({ id, name, baseUrl, apiKey, models, headers: [] }));
     logger.info(`Custom provider ready: ${name} (${models.length} models).`);
   } catch (error) {
