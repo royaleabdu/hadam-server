@@ -53,9 +53,12 @@ interface Stack {
   identity: { serverId: string; serverName: string; publicKey: string };
 }
 
-async function fetchCustomModels(baseUrl: string): Promise<{ id: string; name: string }[]> {
+async function fetchCustomModels(baseUrl: string, apiKey: string | null): Promise<{ id: string; name: string }[]> {
   try {
-    const response = await fetch(`${baseUrl.replace(/\/+$/u, "")}/models`, { signal: AbortSignal.timeout(5_000) });
+    const response = await fetch(`${baseUrl.replace(/\/+$/u, "")}/models`, {
+      signal: AbortSignal.timeout(5_000),
+      headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
+    });
     if (!response.ok) throw new Error(`models ${response.status}`);
     const body = (await response.json()) as { data?: { id?: unknown; name?: unknown }[] };
     const models = (body.data ?? [])
@@ -70,11 +73,12 @@ async function fetchCustomModels(baseUrl: string): Promise<{ id: string; name: s
 
 async function seedCustomProvider(customProviders: CustomProviderStore): Promise<void> {
   const id = process.env.HADAM_CUSTOM_PROVIDER_ID?.trim() || "omniroute";
-  if (customProviders.configs().some((config) => config.id === id)) return;
   const baseUrl = process.env.HADAM_CUSTOM_PROVIDER_BASE_URL?.trim() || "http://192.168.0.251:20129/v1";
   const apiKey = process.env.HADAM_CUSTOM_PROVIDER_KEY?.trim() || null;
   const name = process.env.HADAM_CUSTOM_PROVIDER_NAME?.trim() || "Omniroute";
-  const models = await fetchCustomModels(baseUrl);
+  const existing = customProviders.configs().find((config) => config.id === id);
+  const models = await fetchCustomModels(baseUrl, apiKey);
+  if (existing && existing.models.length === models.length && existing.models[0]?.id === models[0]?.id && models[0]?.id !== "default") return;
   await Effect.runPromise(customProviders.save({ id, name, baseUrl, apiKey, models, headers: [] }));
   logger.info(`Custom provider ready: ${name} (${models.length} models).`);
 }
