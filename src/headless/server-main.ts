@@ -27,6 +27,11 @@ function makeStub(): unknown {
   return new Proxy(fn, { get: () => makeStub(), apply: () => makeStub(), construct: () => makeStub() });
 }
 
+function makeAdminStub(): unknown {
+  const fn = (): unknown => [];
+  return new Proxy(fn, { get: () => makeAdminStub(), apply: () => [] });
+}
+
 const toWorkflowError = (cause: unknown): RemoteWorkflowError => new RemoteWorkflowError({ cause });
 
 function dataDir(): string {
@@ -74,6 +79,8 @@ async function buildStack(): Promise<Stack> {
     agents: agents as never,
     mailbox: mailbox as never,
     browser: makeStub() as never,
+    hiddenAgents: agents as never,
+    admin: makeAdminStub() as never,
     appVersion: VERSION,
   });
   const localApiPort = await Effect.runPromise(api.start());

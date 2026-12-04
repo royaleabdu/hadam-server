@@ -121,3 +121,15 @@ gates:
 - Bukti: `HADAM_CONTROL_TCP=3201 bun src/headless/server-main.ts` -> control jawab status (signed_in), log `Host is online on Signal`
 - Keputusan: base node:24-bookworm-slim + `npm i -g bun opencode-ai` (OpenCode di PATH, provider detection menemukannya); HADAM_DATA_DIR=/data volume; user uid 1000; tini. Build image di Synology: `docker compose -f docker/compose.yaml build && up -d`.
 - Sisa: build image di Synology -> `docker exec hadam bun /app/src/headless/... login` (atau control socket) -> APK pair -> 1 turn OpenCode nyata; hardening (ICE-restart/egress penuh); rebrand model (tahap brand).
+
+## Langkah 7 (NAS live + APK connect) — 2026-12-04
+- Status: tervalidasi (runtime nyata di Synology x86_64)
+- Bukti: image build sukses (node:24+bun+opencode-ai, uid 1001 fix), `Host is online on Signal`, sign-in `account=signed_in`, **APK HP connect berhasil**
+- Fix penting: (1) UID 1000 conflict -> openbot uid 1001; (2) WebRTC host emit fingerprint DTLS kosong -> auth PoP gagal; dihitung dari SDP `a=fingerprint` saat 4 data channel open (sama seperti renderer)
+- Sisa: createAgent OpenCode + 1 turn (momen truth berikutnya); hardening (ICE-restart/egress); rebrand model (tahap brand, user ganti ke model generate).
+
+## Langkah 5c (turn OpenCode) — 2026-12-04
+- Status: tervalidasi (runtime nyata di NAS)
+- Bukti: `Started a provider session: opencode`, `A turn finished: opencode/deepseek-v4.1-flash-free status=completed 27s`
+- Non-fatal errors ( polish): Team API response encode gagal di `provider-visibility.ts:47 hiddenAgentView` (JSON "undefined") & `admin-wire.ts Invalid admin list` — akibat AgentService deps minimal (field undefined). Turn tetap sukses; perlu isi deps admin/hidden-agents agar route bersih.
+- Pipeline inti tuntas. Sisa: fix encode route (admin/hidden), hardening (ICE-restart/egress), rebrand model (tahap brand).
