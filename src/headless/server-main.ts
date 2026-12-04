@@ -78,7 +78,17 @@ async function seedCustomProvider(customProviders: CustomProviderStore): Promise
     const apiKey = process.env.HADAM_CUSTOM_PROVIDER_KEY?.trim() || null;
     const name = process.env.HADAM_CUSTOM_PROVIDER_NAME?.trim() || "Omniroute";
     const existing = customProviders.configs().find((config) => config.id === id);
-    const models = await fetchCustomModels(baseUrl, apiKey);
+    const modelsEnv = process.env.HADAM_CUSTOM_PROVIDER_MODELS?.trim();
+    const models = modelsEnv
+      ? modelsEnv
+          .split(",")
+          .map((entry) => entry.trim())
+          .filter(Boolean)
+          .map((entry) => {
+            const [modelId, modelName] = entry.split(":");
+            return { id: modelId, name: modelName || modelId };
+          })
+      : await fetchCustomModels(baseUrl, apiKey);
     if (existing && existing.models[0]?.id === models[0]?.id && models[0]?.id !== "default") return;
     if (existing) return;
     await Effect.runPromise(customProviders.save({ id, name, baseUrl, apiKey, models, headers: [] }));

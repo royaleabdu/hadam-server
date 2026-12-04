@@ -16,6 +16,7 @@ services:
       HADAM_CUSTOM_PROVIDER_NAME: Omniroute
       HADAM_CUSTOM_PROVIDER_BASE_URL: http://192.168.0.251:20129/v1
       HADAM_CUSTOM_PROVIDER_KEY: ${HADAM_CUSTOM_PROVIDER_KEY:-}
+      HADAM_CUSTOM_PROVIDER_MODELS: FreeH,Ernie
     volumes:
       - hadam-data:/data
     shm_size: 256mb
