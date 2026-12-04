@@ -17,7 +17,7 @@ COPY src ./src
 COPY scripts ./scripts
 COPY resources ./resources
 
-RUN useradd --uid 1000 --user-group --home-dir /data --create-home --shell /bin/bash openbot \
+RUN useradd --uid 1001 --user-group --home-dir /data --create-home --shell /bin/bash openbot \
   && install -d -o openbot -g openbot -m 0700 /run/openbot \
   && mkdir -p /data \
   && chown -R openbot:openbot /data /app
