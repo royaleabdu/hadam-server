@@ -133,3 +133,9 @@ gates:
 - Bukti: `Started a provider session: opencode`, `A turn finished: opencode/deepseek-v4.1-flash-free status=completed 27s`
 - Non-fatal errors ( polish): Team API response encode gagal di `provider-visibility.ts:47 hiddenAgentView` (JSON "undefined") & `admin-wire.ts Invalid admin list` — akibat AgentService deps minimal (field undefined). Turn tetap sukses; perlu isi deps admin/hidden-agents agar route bersih.
 - Pipeline inti tuntas. Sisa: fix encode route (admin/hidden), hardening (ICE-restart/egress), rebrand model (tahap brand).
+
+## Brand (rebrand model) — 2026-12-04
+- Status: tervalidasi (titik tukar siap)
+- Yang dibuat: `server-main.ts` baca `HADAM_DEFAULT_PROVIDER`/`HADAM_DEFAULT_MODEL` -> AgentService preferredProvider/preferredModel; `docker/compose.yaml` + `docker/README.md` dokumentasi
+- Keputusan: model default via env (tanpa ubah kode); agent existing tetap model lama, ubah per-agent di APK atau buat baru. Model generate = pilih provider/model pendukung.
+- Route admin/hiddenAgent 500 non-fatal (butuh layanan admin lengkap); admin stub Proxy diregresi & di-revert. Turn OpenCode tetap sukses.

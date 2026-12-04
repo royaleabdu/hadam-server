@@ -46,6 +46,23 @@ buka → chat agent. (Mobile Connect QR: `POST /v1/mobile-connect` di control so
 CLI ter-install di image (`/usr/local/bin/opencode`, `OPENBOT_OPENCODE_PATH`). Provider
 "opencode" terdeteksi otomatis. Model free OpenCode tanpa sign-in.
 
+## Ganti model (rebrand model)
+
+Default provider/model agent diatur via env (tanpa ubah kode):
+
+```yaml
+environment:
+  HADAM_DEFAULT_PROVIDER: opencode
+  HADAM_DEFAULT_MODEL: opencode/<model-id>
+```
+
+Model-id yang tersedia = yang diiklankan OpenCode (lihat log `A provider listed its models`).
+Setelah ubah env: `docker compose up -d` (restart). Agent yang sudah ada tetap pakai model lamanya;
+ubah per-agent di setelan APK, atau buat agent baru untuk model default baru.
+
+Untuk model **generate** (image/video), pilih provider/model yang mendukungnya; titik tukar sama
+(env di atas atau setelan agent di APK).
+
 ## Catatan
 
 - Build image dilakukan di Synology (bukan mesin dev). `docker compose build` menarik deps & CLI.

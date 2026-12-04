@@ -10,6 +10,8 @@ services:
       OPENBOT_AUTH_API_URL: https://api.openbot.run
       OPENBOT_REMOTE_SIGNAL_URL: wss://signal.openbot.run/v1/signal
       HADAM_VERSION: 0.0.0
+      HADAM_DEFAULT_PROVIDER: opencode
+      HADAM_DEFAULT_MODEL: opencode/deepseek-v4.1-flash-free
     volumes:
       - hadam-data:/data
     shm_size: 256mb

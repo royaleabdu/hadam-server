@@ -53,7 +53,13 @@ async function buildStack(): Promise<Stack> {
   await Effect.runPromise(store.initialize());
   const mailbox = new MailboxStore(dir, store.sharedRoot, store.database);
   await Effect.runPromise(mailbox.initialize());
-  const agents = new AgentService({ store, mailbox, browser: makeStub() as never });
+  const agents = new AgentService({
+    store,
+    mailbox,
+    browser: makeStub() as never,
+    ...(process.env.HADAM_DEFAULT_PROVIDER ? { preferredProvider: process.env.HADAM_DEFAULT_PROVIDER as never } : {}),
+    ...(process.env.HADAM_DEFAULT_MODEL ? { preferredModel: process.env.HADAM_DEFAULT_MODEL as never } : {}),
+  });
   await Effect.runPromise(agents.initialize());
 
   const teamStore = new TeamStore(join(dir, TEAM_STORE_FILE));
