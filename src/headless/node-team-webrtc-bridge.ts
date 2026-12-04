@@ -80,6 +80,21 @@ function channelKind(label: string): TeamWebRtcChannel | null {
   return null;
 }
 
+function sdpFingerprint(sdp: string | undefined): string | undefined {
+  return sdp
+    ?.match(/^a=fingerprint:sha-256\s+([^\r\n]+)$/imu)?.[1]
+    ?.trim()
+    .toUpperCase();
+}
+
+function descriptionFingerprint(description: { sdp?: string } | null | undefined): string {
+  const fingerprint = sdpFingerprint(description?.sdp);
+  if (!fingerprint) throw new Error("The WebRTC DTLS fingerprint is unavailable.");
+  return fingerprint;
+}
+
+const DATA_CHANNEL_NAMES: readonly TeamWebRtcChannel[] = ["rpc", "events", "files", "desktop"];
+
 export class NodeTeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
   readonly #hosts = new Map<string, HostState>();
   #stopping: Deferred.Deferred<void, Error> | null = null;
@@ -355,13 +370,6 @@ export class NodeTeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
       if (kind) this.#bindDataChannel(client, kind, channel);
     };
     connection.onconnectionstatechange = () => {
-      if (connection.connectionState === "connected") {
-        const binding = {
-          localFingerprint: "",
-          remoteFingerprint: "",
-        };
-        this.emit("connected", client.id, binding);
-      }
       if (connection.connectionState === "failed") this.emit("error", client.id, "webrtc_failed", "The peer connection failed.");
       if (connection.connectionState === "closed" || connection.connectionState === "disconnected") {
         this.emit("disconnected", client.id);
@@ -376,6 +384,18 @@ export class NodeTeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
     client.channels[kind] = channel;
     const decoder = new TeamWebRtcPayloadDecoder();
     client.decoders[kind] = decoder;
+    channel.onopen = () => {
+      if (!DATA_CHANNEL_NAMES.every((name) => client.channels[name]?.readyState === "open")) return;
+      try {
+        const binding = {
+          localFingerprint: descriptionFingerprint(client.peerConnection?.localDescription),
+          remoteFingerprint: descriptionFingerprint(client.peerConnection?.remoteDescription),
+        };
+        this.emit("connected", client.id, binding);
+      } catch {
+        this.emit("error", client.id, "fingerprint_unavailable", "The WebRTC DTLS fingerprint is unavailable.");
+      }
+    };
     channel.onmessage = (event: unknown) => {
       if (client.channels[kind] !== channel) return;
       const data = decoder.push((event as { data: string | ArrayBuffer }).data);
