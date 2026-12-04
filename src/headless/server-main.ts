@@ -72,15 +72,20 @@ async function fetchCustomModels(baseUrl: string, apiKey: string | null): Promis
 }
 
 async function seedCustomProvider(customProviders: CustomProviderStore): Promise<void> {
-  const id = process.env.HADAM_CUSTOM_PROVIDER_ID?.trim() || "omniroute";
-  const baseUrl = process.env.HADAM_CUSTOM_PROVIDER_BASE_URL?.trim() || "http://192.168.0.251:20129/v1";
-  const apiKey = process.env.HADAM_CUSTOM_PROVIDER_KEY?.trim() || null;
-  const name = process.env.HADAM_CUSTOM_PROVIDER_NAME?.trim() || "Omniroute";
-  const existing = customProviders.configs().find((config) => config.id === id);
-  const models = await fetchCustomModels(baseUrl, apiKey);
-  if (existing && existing.models.length === models.length && existing.models[0]?.id === models[0]?.id && models[0]?.id !== "default") return;
-  await Effect.runPromise(customProviders.save({ id, name, baseUrl, apiKey, models, headers: [] }));
-  logger.info(`Custom provider ready: ${name} (${models.length} models).`);
+  try {
+    const id = process.env.HADAM_CUSTOM_PROVIDER_ID?.trim() || "omniroute";
+    const baseUrl = process.env.HADAM_CUSTOM_PROVIDER_BASE_URL?.trim() || "http://192.168.0.251:20129/v1";
+    const apiKey = process.env.HADAM_CUSTOM_PROVIDER_KEY?.trim() || null;
+    const name = process.env.HADAM_CUSTOM_PROVIDER_NAME?.trim() || "Omniroute";
+    const existing = customProviders.configs().find((config) => config.id === id);
+    const models = await fetchCustomModels(baseUrl, apiKey);
+    if (existing && existing.models[0]?.id === models[0]?.id && models[0]?.id !== "default") return;
+    if (existing) return;
+    await Effect.runPromise(customProviders.save({ id, name, baseUrl, apiKey, models, headers: [] }));
+    logger.info(`Custom provider ready: ${name} (${models.length} models).`);
+  } catch (error) {
+    logger.warn(`Custom provider seed skipped: ${error instanceof Error ? error.message : String(error)}`);
+  }
 }
 
 async function buildStack(): Promise<Stack> {
