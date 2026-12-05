@@ -221,51 +221,54 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
       if (process.env.HADAM_BROWSER_DEBUG === "true")
         console.error(`[browser-debug] selector count=${rawCount} (capped ${count})`);
       for (let i = 0; i < count; i += 1) {
-        const el = locator.nth(i);
-        let box: any = null;
         try {
-          box = await el.boundingBox();
+          const el = locator.nth(i);
+          let box: any = null;
+          try {
+            box = await el.boundingBox();
+          } catch {
+            box = null;
+          }
+          const ref = `e${elements.length + 1}`;
+          await el.setAttribute("data-hadam-ref", ref).catch(() => undefined);
+          const roleAttr = await el.getAttribute("role").catch(() => null);
+          const role = roleAttr || "node";
+          let name =
+            (await el.getAttribute("aria-label").catch(() => null)) ||
+            (await el.getAttribute("placeholder").catch(() => null)) ||
+            "";
+          if (!name) name = ((await el.textContent().catch(() => "")) || "").trim().slice(0, 300);
+          let value: string | null = null;
+          try {
+            value = await el.inputValue();
+          } catch {
+            value = null;
+          }
+          const disabled = (await el.getAttribute("disabled").catch(() => null)) !== null;
+          const checked = (await el.getAttribute("checked").catch(() => null)) !== null;
+          const states: string[] = [];
+          if (disabled) states.push("disabled");
+          if (checked) states.push("checked");
+          elements.push({
+            ref,
+            role,
+            name: name.slice(0, 300),
+            description: "",
+            tag: "node",
+            value,
+            states,
+            disabled,
+            bounds: box
+              ? { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) }
+              : null,
+            frame: null,
+          });
         } catch {
-          box = null;
+          // lewati elemen bermasalah, lanjut
         }
-        // Jangan skip walau box null (headless kadang tak punya layout box):
-        // elemen tetap dicatat dengan bounds null agar ref tersedia.
-        const ref = `e${elements.length + 1}`;
-        await el.setAttribute("data-hadam-ref", ref).catch(() => undefined);
-        const tag = (await el.evaluate("e => e.tagName.toLowerCase()").catch(() => "")) as string;
-        const roleAttr = await el.getAttribute("role").catch(() => null);
-        const role = roleAttr || (tag === "a" ? "link" : tag === "button" ? "button" : tag === "input" ? "textbox" : tag);
-        let name =
-          (await el.getAttribute("aria-label").catch(() => null)) ||
-          (await el.getAttribute("placeholder").catch(() => null)) ||
-          "";
-        if (!name) name = ((await el.textContent().catch(() => "")) || "").trim().slice(0, 300);
-        let value: string | null = null;
-        try {
-          value = await el.inputValue();
-        } catch {
-          value = null;
-        }
-        const disabled = (await el.getAttribute("disabled").catch(() => null)) !== null;
-        const checked = (await el.getAttribute("checked").catch(() => null)) !== null;
-        const states: string[] = [];
-        if (disabled) states.push("disabled");
-        if (checked) states.push("checked");
-        elements.push({
-          ref,
-          role,
-          name: name.slice(0, 300),
-          description: "",
-          tag: tag || "node",
-          value,
-          states,
-          disabled,
-          bounds: box
-            ? { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) }
-            : null,
-          frame: null,
-        });
       }
+      if (process.env.HADAM_BROWSER_DEBUG === "true")
+        console.error(`[browser-debug] collected elements=${elements.length}`);
     } catch {
       // elements best-effort
     }
