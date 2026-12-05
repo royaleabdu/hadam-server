@@ -114,6 +114,10 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
     return { sessions: [] };
   }
 
+  getDisplayState(): { tabs: BrowserTab[]; activeTabId: string | null } {
+    return { tabs: this.listTabs(), activeTabId: this.#activeTabId };
+  }
+
   toolCanUseTab(_params: DynamicToolCallParams, tabId: string): boolean {
     return this.#tabs.has(tabId);
   }
@@ -315,7 +319,8 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
     params: DynamicToolCallParams,
     _hooks?: BrowserDynamicToolHooks,
   ): Effect.Effect<DynamicToolResult, BrowserOperationError> {
-    return Effect.gen({ self: this }, function* (self) {
+    return Effect.gen({ self: this }, function* () {
+      const self = this;
       const call = yield* Effect.try({
         try: () => parseBrowserToolCall(params.tool, params.arguments),
         catch: browserFailure,
