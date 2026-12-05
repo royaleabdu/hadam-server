@@ -12,10 +12,13 @@ RUN npm install -g bun@1.4.2 opencode-ai@${OPENCODE_AI_VERSION}
 
 # F0 spike (opsi B): Playwright + Chromium headless untuk tool browser nyata.
 # Pin versi; `playwright install --with-deps chromium` menarik Chromium + lib OS.
-# PLAYWRIGHT_GLOBAL dipakai skrip spike (createRequire) agar ESM menemukan modul global.
+# PLAYWRIGHT_BROWSERS_PATH = lokasi tetap (bukan $HOME/.cache) agar user openbot
+# menemukan browser yang di-install sebagai root. PLAYWRIGHT_GLOBAL utk createRequire.
 ARG PLAYWRIGHT_VERSION=1.49.1
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
 RUN npm install -g playwright@${PLAYWRIGHT_VERSION} \
-  && playwright install --with-deps chromium
+  && playwright install --with-deps chromium \
+  && chmod -R a+rX /opt/ms-playwright
 ENV PLAYWRIGHT_GLOBAL=/usr/local/lib/node_modules
 
 WORKDIR /app
