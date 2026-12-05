@@ -57,6 +57,7 @@ interface ClientState {
   decoders: Partial<Record<TeamWebRtcChannel, TeamWebRtcPayloadDecoder>>;
   closed: boolean;
   graceTimer: ReturnType<typeof setTimeout> | null;
+  connectedEmitted: boolean;
 }
 
 interface HostState {
@@ -97,8 +98,6 @@ function descriptionFingerprint(description: { sdp?: string } | null | undefined
   if (!fingerprint) throw new Error("The WebRTC DTLS fingerprint is unavailable.");
   return fingerprint;
 }
-
-const DATA_CHANNEL_NAMES: readonly TeamWebRtcChannel[] = ["rpc", "events", "files", "desktop"];
 
 export class NodeTeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
   readonly #hosts = new Map<string, HostState>();
@@ -299,6 +298,7 @@ export class NodeTeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
         decoders: {},
         closed: false,
         graceTimer: null,
+        connectedEmitted: false,
       };
       state.clients.set(client.id, client);
       this.emit("incoming", client.id, {
@@ -424,12 +424,17 @@ export class NodeTeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
     const decoder = new TeamWebRtcPayloadDecoder();
     client.decoders[kind] = decoder;
     channel.onopen = () => {
-      if (!DATA_CHANNEL_NAMES.every((name) => client.channels[name]?.readyState === "open")) return;
+      // Auth only needs the fingerprint binding plus the primary channels.
+      // Waiting for the optional files/desktop channels lets a slow secondary
+      // channel trip the client's connect/auth timeout (connect_timeout_auth).
+      if (client.connectedEmitted) return;
+      if (client.channels.rpc?.readyState !== "open" || client.channels.events?.readyState !== "open") return;
       try {
         const binding = {
           localFingerprint: descriptionFingerprint(client.peerConnection?.localDescription),
           remoteFingerprint: descriptionFingerprint(client.peerConnection?.remoteDescription),
         };
+        client.connectedEmitted = true;
         this.emit("connected", client.id, binding);
       } catch {
         this.emit("error", client.id, "fingerprint_unavailable", "The WebRTC DTLS fingerprint is unavailable.");
