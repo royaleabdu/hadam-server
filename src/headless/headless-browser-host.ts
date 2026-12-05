@@ -1,11 +1,10 @@
-// F1 (opsi B): HeadlessBrowserHost — implementasi AgentBrowserHost via Playwright/Chromium.
-// F1 scope: open, list_tabs, status, snapshot, close_tab + event onChanged/onControlChanged/
-// onDocumentChanged. Tool lain (click/type/dst) menyusul di F2; untuk sekarang balas
-// success:false dengan catatan agar tak crash.
-//
-// Playwright di-install global di image (PLAYWRIGHT_GLOBAL). ESM tak pakai NODE_PATH,
-// jadi createRequire menemukan modul global. Tipe Playwright sengaja longgar (any):
-// spike/host tak mengimpor tipe Playwright saat typecheck lokal.
+// F1/F2 (opsi B): HeadlessBrowserHost — implementasi AgentBrowserHost via Playwright/Chromium.
+// F1: open, list_tabs, status, snapshot, close_tab + event.
+// F2: navigate, click, type, press, hover, scroll, select_option, set_checked, wait_for,
+//     evaluate, run_script (subset), screenshot.
+// Snapshot berbasis DOM (bukan accessibility) agar selalu ada teks + elemen dengan ref
+// yang bisa dipakai aksi (data-hadam-ref). Playwright global (PLAYWRIGHT_GLOBAL); tipe
+// longgar (any) agar typecheck lokal tak butuh modul Playwright.
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -24,6 +23,7 @@ const { chromium } = require("playwright") as { chromium: any };
 const DEFAULT_MAX_TABS = 2;
 const DEFAULT_VIEWPORT = { width: 1280, height: 800 };
 const SNAPSHOT_TEXT_LIMIT = 20_000;
+const CHROME_ARGS = ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"];
 
 interface HeadlessTab {
   id: string;
@@ -49,7 +49,60 @@ function failResult(error: unknown): DynamicToolResult {
   };
 }
 
-const CHROME_ARGS = ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"];
+// Berjalan di konteks halaman: kumpulkan teks + elemen interaktif, pasang data-hadam-ref.
+function collectPageSnapshot(): { text: string; elements: any[] } {
+  const doc = document;
+  const text = (doc.body?.innerText ?? "").toString();
+  const selector =
+    'a,button,input,textarea,select,summary,[role="button"],[role="link"],[role="textbox"],' +
+    '[role="checkbox"],[role="radio"],[role="menuitem"],[role="option"],[role="tab"],[tabindex],' +
+    "h1,h2,h3,h4,h5,h6";
+  const nodes = Array.from(doc.querySelectorAll(selector)) as HTMLElement[];
+  const elements: any[] = [];
+  let i = 0;
+  for (const el of nodes) {
+    const rect = el.getBoundingClientRect();
+    const visible = rect.width > 0 && rect.height > 0;
+    if (!visible) continue;
+    i += 1;
+    const ref = `e${i}`;
+    el.setAttribute("data-hadam-ref", ref);
+    const tag = el.tagName.toLowerCase();
+    const roleAttr = el.getAttribute("role");
+    const role =
+      roleAttr ||
+      (tag === "a" ? "link" : tag === "button" ? "button" : tag === "input" ? "textbox" : tag);
+    const name =
+      (el.getAttribute("aria-label") ||
+        (el as HTMLInputElement).value ||
+        el.getAttribute("placeholder") ||
+        el.innerText ||
+        "")
+        .toString()
+        .trim()
+        .slice(0, 300);
+    const value =
+      "value" in el && (el as HTMLInputElement).value !== undefined ? String((el as HTMLInputElement).value) : null;
+    const states: string[] = [];
+    if ((el as HTMLButtonElement).disabled) states.push("disabled");
+    if ((el as HTMLInputElement).checked) states.push("checked");
+    if (el.getAttribute("aria-expanded") === "true") states.push("expanded");
+    if (el.getAttribute("aria-selected") === "true") states.push("selected");
+    elements.push({
+      ref,
+      role,
+      name,
+      description: "",
+      tag,
+      value,
+      states,
+      disabled: Boolean((el as HTMLButtonElement).disabled),
+      bounds: { x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width), height: Math.round(rect.height) },
+      frame: null,
+    });
+  }
+  return { text, elements };
+}
 
 export class HeadlessBrowserHost implements AgentBrowserHost {
   readonly #maxTabs: number;
@@ -80,28 +133,21 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
     for (const listener of this.#changeListeners) listener(tabs, active);
   }
 
-  #emitControl(): void {
-    const state = this.getControlState();
-    for (const listener of this.#controlListeners) listener(state);
-  }
-
   listTabs(): BrowserTab[] {
     return [...this.#tabs.values()].map((tab) => {
       let title = "";
       let url = "";
-      let loading = false;
       try {
-        title = tab.page.url() ? tab.page.title() : "";
         url = tab.page.url();
-        loading = tab.page.isClosed() ? false : Boolean((tab.page as any)._loadState);
+        title = url ? tab.page.title() : "";
       } catch {
-        // page may be closing
+        // page closing
       }
       return {
         id: tab.id,
         title,
         url,
-        loading,
+        loading: false,
         ownerThreadId: tab.ownerThreadId,
         ownerAgentId: tab.ownerAgentId,
         canGoBack: false,
@@ -139,7 +185,7 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
   resolveUploadTarget(
     _params: DynamicToolCallParams,
   ): Effect.Effect<{ inputId: string; documentId: string }, BrowserOperationError> {
-    return Effect.fail(browserFailure(new Error("File upload is not available in headless browser (F1).")));
+    return Effect.fail(browserFailure(new Error("File upload is not available in headless browser (F2).")));
   }
 
   onChanged(listener: (tabs: BrowserTab[], activeTabId: string | null) => void): () => void {
@@ -158,11 +204,8 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
   }
 
   clearControls(): void {}
-
   endControl(_threadId: string, _turnId: string): void {}
-
   shareTab(_tabId: string, _target: { agentId: string; threadId: string }): void {}
-
   unshareThread(_threadId: string): void {}
 
   agentTab(tabId: string, _agentId: string): { title: string; url: string } | null {
@@ -220,43 +263,14 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
   }
 
   #buildSnapshot(tab: HeadlessTab): BrowserSnapshot {
-    const elements: BrowserSnapshot["elements"] = [];
-    const accessibility = tab.page.accessibility;
-    const root = accessibility ? accessibility.snapshot({ interestingOnly: true }) : null;
-    const flatten = (node: any): void => {
-      if (!node) return;
-      const ref = `e${elements.length + 1}`;
-      const states: string[] = [];
-      if (node.disabled) states.push("disabled");
-      if (node.checked) states.push("checked");
-      if (node.expanded) states.push("expanded");
-      if (node.selected) states.push("selected");
-      if (node.focused) states.push("focused");
-      elements.push({
-        ref,
-        role: typeof node.role === "string" ? node.role : null,
-        name: typeof node.name === "string" ? node.name : "",
-        description: "",
-        tag: typeof node.role === "string" ? node.role : "node",
-        value: node.value !== undefined && node.value !== null ? String(node.value) : null,
-        states,
-        disabled: Boolean(node.disabled),
-        bounds: null,
-        frame: null,
-      });
-      for (const child of node.children ?? []) flatten(child);
-    };
-    flatten(root);
-
-    let text = "";
+    let collected: { text: string; elements: any[] } = { text: "", elements: [] };
     try {
-      text = tab.page.evaluate(() => document.body?.innerText ?? "");
+      collected = tab.page.evaluate(collectPageSnapshot);
     } catch {
-      text = "";
+      // page may be navigating
     }
-    const truncated = text.length > SNAPSHOT_TEXT_LIMIT;
-    if (truncated) text = text.slice(0, SNAPSHOT_TEXT_LIMIT);
-
+    const truncated = collected.text.length > SNAPSHOT_TEXT_LIMIT;
+    const text = truncated ? collected.text.slice(0, SNAPSHOT_TEXT_LIMIT) : collected.text;
     let title = "";
     let url = "";
     try {
@@ -279,7 +293,7 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
         preset: null,
       },
       text,
-      elements,
+      elements: collected.elements,
       truncated,
       focus: null,
       diagnostics: [],
@@ -287,11 +301,33 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
     };
   }
 
-  async #openTab(
-    url: string,
-    ownerThreadId: string | null,
-    ownerAgentId: string | null,
-  ): Promise<HeadlessTab> {
+  #locator(tab: HeadlessTab, target: any): any {
+    if (!target || typeof target !== "object") return tab.page.locator("body");
+    const nth = typeof target.nth === "number" ? target.nth : 0;
+    let locator: any;
+    switch (target.kind) {
+      case "ref":
+        locator = tab.page.locator(`[data-hadam-ref="${String(target.ref).replace(/"/g, '\\"')}"]`);
+        break;
+      case "css":
+        locator = tab.page.locator(String(target.selector));
+        break;
+      case "role":
+        locator = tab.page.getByRole(String(target.role), {
+          ...(target.name ? { name: String(target.name) } : {}),
+          ...(target.exact ? { exact: true } : {}),
+        });
+        break;
+      case "text":
+        locator = tab.page.getByText(String(target.text), { ...(target.exact ? { exact: true } : {}) });
+        break;
+      default:
+        locator = tab.page.locator("body");
+    }
+    return nth > 0 ? locator.nth(nth) : locator.first();
+  }
+
+  async #openTab(url: string, ownerThreadId: string | null, ownerAgentId: string | null): Promise<HeadlessTab> {
     if (this.#tabs.size >= this.#maxTabs) {
       const oldest = this.#tabs.keys().next().value as string | undefined;
       if (oldest) {
@@ -302,17 +338,73 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
     const context = await this.#ensureContext();
     const page = await context.newPage();
     await page.goto(url, { waitUntil: "load", timeout: 30_000 }).catch(() => undefined);
-    const tab: HeadlessTab = {
-      id: randomUUID(),
-      page,
-      ownerThreadId,
-      ownerAgentId,
-      revision: 0,
-    };
+    const tab: HeadlessTab = { id: randomUUID(), page, ownerThreadId, ownerAgentId, revision: 0 };
     this.#tabs.set(tab.id, tab);
     this.#activeTabId = tab.id;
     this.#emitChange();
     return tab;
+  }
+
+  async #runScript(tab: HeadlessTab, source: string, timeoutMs: number): Promise<unknown> {
+    const helpers: Record<string, (a: any, b?: any, c?: any) => Promise<any>> = {
+      navigate: async (url: any) => {
+        await tab.page.goto(String(url), { waitUntil: "load", timeout: timeoutMs });
+        return undefined;
+      },
+      click: async (target: any, options?: any) => {
+        const loc = this.#locator(tab, target);
+        if (options?.button) await loc.click({ button: options.button });
+        else await loc.click();
+        return undefined;
+      },
+      type: async (target: any, text: any) => {
+        const loc = target ? this.#locator(tab, target) : tab.page;
+        await loc.type(String(text));
+        return undefined;
+      },
+      press: async (key: any, target?: any) => {
+        if (target) await this.#locator(tab, target).press(String(key));
+        else await tab.page.keyboard.press(String(key));
+        return undefined;
+      },
+      hover: async (target: any) => {
+        await this.#locator(tab, target).hover();
+        return undefined;
+      },
+      scroll: async (deltaY: any, target?: any) => {
+        await (target ? this.#locator(tab, target) : tab.page).evaluate((el: any, dy: number) => {
+          const node = el === document ? document.scrollingElement : el;
+          if (node) node.scrollTop += dy;
+        }, Number(deltaY) || 0);
+        return undefined;
+      },
+      selectOption: async (target: any, values: any) => {
+        await this.#locator(tab, target).selectOption(values);
+        return undefined;
+      },
+      setChecked: async (target: any, checked: any) => {
+        await this.#locator(tab, target).setChecked(Boolean(checked));
+        return undefined;
+      },
+      waitFor: async (arg: any) => {
+        if (typeof arg === "function") await tab.page.waitForFunction(arg, undefined, { timeout: timeoutMs });
+        else await tab.page.getByText(String(arg)).first().waitFor({ timeout: timeoutMs });
+        return undefined;
+      },
+      sleep: async (ms: any) => {
+        await tab.page.waitForTimeout(Number(ms) || 0);
+        return undefined;
+      },
+      evaluate: async (expr: any) =>
+        typeof expr === "function" ? tab.page.evaluate(expr) : tab.page.evaluate(expr),
+      snapshot: async () => this.#buildSnapshot(tab),
+    };
+    const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+    const fn = new AsyncFunction(
+      ...Object.keys(helpers),
+      `"use strict";\n${source}`,
+    );
+    return fn(...Object.values(helpers));
   }
 
   handleDynamicTool(
@@ -326,34 +418,159 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
         catch: browserFailure,
       });
       const args = call.args as Record<string, unknown>;
+      const tabId = typeof args.tabId === "string" ? args.tabId : undefined;
+      const tab = tabId ? self.#tabs.get(tabId) : undefined;
+      const withSnapshot = args.snapshot === true;
+      const snapshotOrStatus = (status: unknown): DynamicToolResult =>
+        textResult(withSnapshot && tab ? self.#buildSnapshot(tab) : status);
+
       switch (call.tool) {
         case "open": {
-          const tab = yield* Effect.tryPromise({
+          const opened = yield* Effect.tryPromise({
             try: () => self.#openTab(String(args.url), params.threadId, params.ownerAgentId ?? null),
             catch: browserFailure,
           });
-          const snapshot = self.#buildSnapshot(tab);
-          return textResult(snapshot);
+          return textResult(self.#buildSnapshot(opened));
         }
         case "list_tabs":
           return textResult({ tabs: self.listTabs(), activeTabId: self.#activeTabId });
         case "status":
           return textResult({ tabs: self.listTabs(), control: self.getControlState() });
         case "close_tab": {
-          const tabId = String(args.tabId);
-          yield* self.close(tabId);
-          return textResult({ tabId, closed: true });
+          const id = String(args.tabId);
+          yield* self.close(id);
+          return textResult({ tabId: id, closed: true });
         }
         case "snapshot": {
-          const tab = self.#tabs.get(String(args.tabId));
           if (!tab) return failResult(new Error("Browser tab not found."));
           tab.revision += 1;
           return textResult(self.#buildSnapshot(tab));
         }
+        case "navigate": {
+          if (!tab) return failResult(new Error("Browser tab not found."));
+          const direction = args.direction;
+          yield* Effect.tryPromise({
+            try: async () => {
+              if (direction === "back") await tab.page.goBack({ timeout: 30_000 }).catch(() => undefined);
+              else if (direction === "forward") await tab.page.goForward({ timeout: 30_000 }).catch(() => undefined);
+              else if (direction === "reload") await tab.page.reload({ timeout: 30_000 }).catch(() => undefined);
+              else if (typeof args.url === "string") await tab.page.goto(args.url, { waitUntil: "load", timeout: 30_000 });
+            },
+            catch: browserFailure,
+          });
+          tab.revision += 1;
+          return textResult(self.#buildSnapshot(tab));
+        }
+        case "click": {
+          if (!tab) return failResult(new Error("Browser tab not found."));
+          yield* Effect.tryPromise({
+            try: () => self.#locator(tab, args.target).click(),
+            catch: browserFailure,
+          });
+          return snapshotOrStatus({ tabId: tab.id, clicked: true });
+        }
+        case "type": {
+          if (!tab) return failResult(new Error("Browser tab not found."));
+          yield* Effect.tryPromise({
+            try: async () => {
+              const loc = args.target ? self.#locator(tab, args.target) : tab.page;
+              if (args.mode === "append") await loc.type(String(args.text));
+              else {
+                await loc.fill?.(String(args.text));
+                if (args.submit) await tab.page.keyboard.press("Enter");
+              }
+            },
+            catch: browserFailure,
+          });
+          return snapshotOrStatus({ tabId: tab.id, typed: true });
+        }
+        case "press": {
+          if (!tab) return failResult(new Error("Browser tab not found."));
+          yield* Effect.tryPromise({
+            try: () =>
+              args.target ? self.#locator(tab, args.target).press(String(args.key)) : tab.page.keyboard.press(String(args.key)),
+            catch: browserFailure,
+          });
+          return snapshotOrStatus({ tabId: tab.id, pressed: true });
+        }
+        case "hover": {
+          if (!tab) return failResult(new Error("Browser tab not found."));
+          yield* Effect.tryPromise({ try: () => self.#locator(tab, args.target).hover(), catch: browserFailure });
+          return snapshotOrStatus({ tabId: tab.id, hovered: true });
+        }
+        case "scroll": {
+          if (!tab) return failResult(new Error("Browser tab not found."));
+          yield* Effect.tryPromise({
+            try: async () => {
+              const dy = Number(args.deltaY) || 0;
+              const dx = Number(args.deltaX) || 0;
+              if (args.target) await self.#locator(tab, args.target).evaluate((el: any, p: any) => { el.scrollTop += p.dy; el.scrollLeft += p.dx; }, { dx, dy });
+              else await tab.page.mouse.wheel(dx, dy);
+            },
+            catch: browserFailure,
+          });
+          return snapshotOrStatus({ tabId: tab.id, scrolled: true });
+        }
+        case "select_option": {
+          if (!tab) return failResult(new Error("Browser tab not found."));
+          yield* Effect.tryPromise({
+            try: () => self.#locator(tab, args.target).selectOption(args.values as string[]),
+            catch: browserFailure,
+          });
+          return snapshotOrStatus({ tabId: tab.id, selected: true });
+        }
+        case "set_checked": {
+          if (!tab) return failResult(new Error("Browser tab not found."));
+          yield* Effect.tryPromise({
+            try: () => self.#locator(tab, args.target).setChecked(Boolean(args.checked)),
+            catch: browserFailure,
+          });
+          return snapshotOrStatus({ tabId: tab.id, checked: Boolean(args.checked) });
+        }
+        case "wait_for": {
+          if (!tab) return failResult(new Error("Browser tab not found."));
+          yield* Effect.tryPromise({
+            try: async () => {
+              if (typeof args.text === "string") await tab.page.getByText(args.text).first().waitFor({ timeout: 30_000 });
+              else if (typeof args.url === "string") await tab.page.waitForURL(args.url, { timeout: 30_000 });
+              else if (args.state === "domcontentloaded") await tab.page.waitForLoadState("domcontentloaded", { timeout: 30_000 });
+              else await tab.page.waitForLoadState("load", { timeout: 30_000 });
+            },
+            catch: browserFailure,
+          });
+          tab.revision += 1;
+          return textResult(self.#buildSnapshot(tab));
+        }
+        case "evaluate": {
+          if (!tab) return failResult(new Error("Browser tab not found."));
+          const value = yield* Effect.tryPromise({
+            try: () =>
+              args.awaitPromise
+                ? tab.page.evaluate(new Function(`return (${String(args.expression)})`) as any)
+                : tab.page.evaluate(String(args.expression)),
+            catch: browserFailure,
+          });
+          return textResult({ value: value ?? null });
+        }
+        case "run_script": {
+          if (!tab) return failResult(new Error("Browser tab not found."));
+          const timeoutMs = typeof args.timeoutMs === "number" ? args.timeoutMs : 60_000;
+          const result = yield* Effect.tryPromise({
+            try: () => self.#runScript(tab, String(args.script), timeoutMs),
+            catch: browserFailure,
+          });
+          return textResult({ result: result ?? null, ...(args.finalSnapshot ? { snapshot: self.#buildSnapshot(tab) } : {}) });
+        }
+        case "screenshot": {
+          if (!tab) return failResult(new Error("Browser tab not found."));
+          const buffer = yield* Effect.tryPromise({
+            try: () => (args.ref ? self.#locator(tab, { kind: "ref", ref: args.ref }).screenshot() : tab.page.screenshot()),
+            catch: browserFailure,
+          });
+          return { success: true, contentItems: [{ type: "inputImage", imageUrl: `data:image/png;base64,${buffer.toString("base64")}` }] };
+        }
         default:
-          return failResult(
-            new Error(`The "${call.tool}" browser tool is not available yet in headless mode (F1).`),
-          );
+          return failResult(new Error(`The "${call.tool}" browser tool is not available in headless mode (F2).`));
       }
     });
   }
