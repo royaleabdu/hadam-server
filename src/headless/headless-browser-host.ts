@@ -49,40 +49,9 @@ function failResult(error: unknown): DynamicToolResult {
   };
 }
 
-// Berjalan di konteks halaman (string): kumpulkan elemen interaktif + pasang data-hadam-ref.
-// Teks diambil terpisah via evaluate("document.body.innerText") yang terbukti andal.
-const COLLECT_ELEMENTS_SCRIPT = `(() => {
-  const doc = document;
-  const selector = 'a,button,input,textarea,select,summary,[role="button"],[role="link"],[role="textbox"],[role="checkbox"],[role="radio"],[role="menuitem"],[role="option"],[role="tab"],[tabindex],h1,h2,h3,h4,h5,h6';
-  const nodes = Array.prototype.slice.call(doc.querySelectorAll(selector));
-  const elements = [];
-  let i = 0;
-  for (const el of nodes) {
-    const rect = el.getBoundingClientRect();
-    if (!(rect.width > 0 && rect.height > 0)) continue;
-    i += 1;
-    const ref = "e" + i;
-    el.setAttribute("data-hadam-ref", ref);
-    const tag = el.tagName.toLowerCase();
-    const roleAttr = el.getAttribute("role");
-    const role = roleAttr || (tag === "a" ? "link" : tag === "button" ? "button" : tag === "input" ? "textbox" : tag);
-    const rawName = el.getAttribute("aria-label") || el.value || el.getAttribute("placeholder") || el.innerText || "";
-    const name = String(rawName).trim().slice(0, 300);
-    const value = (typeof el.value !== "undefined" && el.value !== null) ? String(el.value) : null;
-    const states = [];
-    if (el.disabled) states.push("disabled");
-    if (el.checked) states.push("checked");
-    if (el.getAttribute("aria-expanded") === "true") states.push("expanded");
-    if (el.getAttribute("aria-selected") === "true") states.push("selected");
-    elements.push({
-      ref: ref, role: role, name: name, description: "", tag: tag, value: value,
-      states: states, disabled: Boolean(el.disabled),
-      bounds: { x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width), height: Math.round(rect.height) },
-      frame: null
-    });
-  }
-  return elements;
-})()`;
+// Ekspresi tunggal (bukan IIFE/statement) agar andal di page.evaluate runtime bun:
+// filter elemen terlihat lalu map -> pasang data-hadam-ref + kumpulkan metadata.
+const COLLECT_ELEMENTS_SCRIPT = `Array.from(document.querySelectorAll('a,button,input,textarea,select,summary,[role="button"],[role="link"],[role="textbox"],[role="checkbox"],[role="radio"],[role="menuitem"],[role="option"],[role="tab"],[tabindex],h1,h2,h3,h4,h5,h6')).filter(function(el){var r=el.getBoundingClientRect();return r.width>0&&r.height>0;}).map(function(el,idx){var ref='e'+(idx+1);el.setAttribute('data-hadam-ref',ref);var tag=el.tagName.toLowerCase();var role=el.getAttribute('role')||(tag==='a'?'link':tag==='button'?'button':tag==='input'?'textbox':tag);var raw=el.getAttribute('aria-label')||el.value||el.getAttribute('placeholder')||el.innerText||'';var name=String(raw).trim().slice(0,300);var value=(typeof el.value!=='undefined'&&el.value!==null)?String(el.value):null;var states=[];if(el.disabled)states.push('disabled');if(el.checked)states.push('checked');if(el.getAttribute('aria-expanded')==='true')states.push('expanded');if(el.getAttribute('aria-selected')==='true')states.push('selected');var r=el.getBoundingClientRect();return {ref:ref,role:role,name:name,description:'',tag:tag,value:value,states:states,disabled:Boolean(el.disabled),bounds:{x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)},frame:null;});`;
 
 export class HeadlessBrowserHost implements AgentBrowserHost {
   readonly #maxTabs: number;

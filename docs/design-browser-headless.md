@@ -64,9 +64,9 @@ yang sesungguhnya, sehingga tool browser OpenBot berfungsi untuk **model apa pun
 | **F0 Spike** | Playwright+Chromium headless di container; `page.goto`+`snapshot`+`click` via skrip. | ✅ **Terbukti** (`BROWSER_SPIKE_OK`, 2026-12-05). `PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright`. |
 | **F1 Host inti** | `HeadlessBrowserHost`: `open/list_tabs/status/close` + event `onChanged`. | ✅ **Terbukti** (2026-12-05). `getDisplayState` + surface `TeamApiBrowser` ditambahkan (panel tak 500). |
 | **F2 Aksi** | `navigate/click/type/press/hover/scroll/select/set_checked/wait_for`. | ✅ **Terbukti** (2026-12-05): snapshot DOM (teks via `body.innerText`) + aksi; FreeH baca Kompas (judul+tautan). `run_script`/`evaluate` jalan. |
-| **F3 Snapshot** | `snapshot`/`evaluate`/`run_script` format kompatibel. | e2e snapshot dipakai model. |
-| **F4 Dialog/upload** | `handle_dialog`/`upload_files`. | e2e. |
-| **F5 Wire** | `server-main.ts` pakai `HeadlessBrowserHost`; **hapus gate `HADAM_HEADLESS`**; `HADAM_HEADLESS_BROWSER` default on. | turn Ernie browsing. |
+| **F3 Snapshot** | `snapshot`/`evaluate`/`run_script` format kompatibel. | ✅ **Terbukti** (2026-12-05): elements via ekspresi tunggal `.filter().map()` (data-hadam-ref) → klik by-ref andal; teks via `body.innerText`. |
+| **F4 Dialog/upload** | `handle_dialog`/`upload_files`. | 🔮 Rancangan lanjutan (menyempurnakan). |
+| **F5 Live view** | Panel live view penuh (streaming interaktif). | 🔮 Rancangan lanjutan (preview null; wire sudah di F1). |
 | **F6 Lifecycle** | `close()` tab/context saat shutdown; image size & RAM terukur. | log + `docker stats`. |
 
 ## 7. Perubahan file (perkiraan)
