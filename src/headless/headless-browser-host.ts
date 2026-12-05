@@ -49,11 +49,10 @@ function failResult(error: unknown): DynamicToolResult {
   };
 }
 
-// Berjalan di konteks halaman (string, bukan referensi fungsi, agar andal diserialisasi
-// oleh Playwright di runtime bun): kumpulkan teks + elemen interaktif, pasang data-hadam-ref.
-const COLLECT_SCRIPT = `(() => {
+// Berjalan di konteks halaman (string): kumpulkan elemen interaktif + pasang data-hadam-ref.
+// Teks diambil terpisah via evaluate("document.body.innerText") yang terbukti andal.
+const COLLECT_ELEMENTS_SCRIPT = `(() => {
   const doc = document;
-  const text = (doc.body && doc.body.innerText ? doc.body.innerText : "").toString();
   const selector = 'a,button,input,textarea,select,summary,[role="button"],[role="link"],[role="textbox"],[role="checkbox"],[role="radio"],[role="menuitem"],[role="option"],[role="tab"],[tabindex],h1,h2,h3,h4,h5,h6';
   const nodes = Array.prototype.slice.call(doc.querySelectorAll(selector));
   const elements = [];
@@ -82,7 +81,7 @@ const COLLECT_SCRIPT = `(() => {
       frame: null
     });
   }
-  return { text: text, elements: elements };
+  return elements;
 })()`;
 
 export class HeadlessBrowserHost implements AgentBrowserHost {
@@ -243,20 +242,29 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
     });
   }
 
-  #buildSnapshot(tab: HeadlessTab): BrowserSnapshot {
-    let collected: { text: string; elements: any[] } = { text: "", elements: [] };
+  async #buildSnapshot(tab: HeadlessTab): Promise<BrowserSnapshot> {
+    let text = "";
+    let elements: any[] = [];
+    // Pakai evaluate string sederhana (terbukti jalan di run_script). Hindari IIFE
+    // kompleks yang mengembalikan kosong di runtime bun.
     try {
-      const result = tab.page.evaluate(COLLECT_SCRIPT);
-      if (result && typeof result.text === "string") collected = result;
+      const got = await tab.page.evaluate("document.body ? document.body.innerText : ''");
+      if (typeof got === "string") text = got;
     } catch {
       // page may be navigating
     }
-    const truncated = collected.text.length > SNAPSHOT_TEXT_LIMIT;
-    const text = truncated ? collected.text.slice(0, SNAPSHOT_TEXT_LIMIT) : collected.text;
+    try {
+      const got = await tab.page.evaluate(COLLECT_ELEMENTS_SCRIPT);
+      if (Array.isArray(got)) elements = got;
+    } catch {
+      // elements best-effort
+    }
+    const truncated = text.length > SNAPSHOT_TEXT_LIMIT;
+    if (truncated) text = text.slice(0, SNAPSHOT_TEXT_LIMIT);
     let title = "";
     let url = "";
     try {
-      title = tab.page.title();
+      title = await tab.page.title();
       url = tab.page.url();
     } catch {
       // ignore
@@ -275,7 +283,7 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
         preset: null,
       },
       text,
-      elements: collected.elements,
+      elements,
       truncated,
       focus: null,
       diagnostics: [],
@@ -403,8 +411,12 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
       const tabId = typeof args.tabId === "string" ? args.tabId : undefined;
       const tab = tabId ? self.#tabs.get(tabId) : undefined;
       const withSnapshot = args.snapshot === true;
-      const snapshotOrStatus = (status: unknown): DynamicToolResult =>
-        textResult(withSnapshot && tab ? self.#buildSnapshot(tab) : status);
+      const buildSnapshot = (target: HeadlessTab): Effect.Effect<BrowserSnapshot, BrowserOperationError> =>
+        Effect.tryPromise({ try: () => self.#buildSnapshot(target), catch: browserFailure });
+      const snapshotOrStatus = (status: unknown): Effect.Effect<DynamicToolResult, BrowserOperationError> =>
+        withSnapshot && tab
+          ? Effect.map(buildSnapshot(tab), (snapshot) => textResult(snapshot))
+          : Effect.succeed(textResult(status));
 
       switch (call.tool) {
         case "open": {
@@ -412,7 +424,7 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
             try: () => self.#openTab(String(args.url), params.threadId, params.ownerAgentId ?? null),
             catch: browserFailure,
           });
-          return textResult(self.#buildSnapshot(opened));
+          return textResult(yield* buildSnapshot(opened));
         }
         case "list_tabs":
           return textResult({ tabs: self.listTabs(), activeTabId: self.#activeTabId });
@@ -426,7 +438,7 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
         case "snapshot": {
           if (!tab) return failResult(new Error("Browser tab not found."));
           tab.revision += 1;
-          return textResult(self.#buildSnapshot(tab));
+          return textResult(yield* buildSnapshot(tab));
         }
         case "navigate": {
           if (!tab) return failResult(new Error("Browser tab not found."));
@@ -441,7 +453,7 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
             catch: browserFailure,
           });
           tab.revision += 1;
-          return textResult(self.#buildSnapshot(tab));
+          return textResult(yield* buildSnapshot(tab));
         }
         case "click": {
           if (!tab) return failResult(new Error("Browser tab not found."));
@@ -449,7 +461,7 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
             try: () => self.#locator(tab, args.target).click(),
             catch: browserFailure,
           });
-          return snapshotOrStatus({ tabId: tab.id, clicked: true });
+          return yield* snapshotOrStatus({ tabId: tab.id, clicked: true });
         }
         case "type": {
           if (!tab) return failResult(new Error("Browser tab not found."));
@@ -464,7 +476,7 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
             },
             catch: browserFailure,
           });
-          return snapshotOrStatus({ tabId: tab.id, typed: true });
+          return yield* snapshotOrStatus({ tabId: tab.id, typed: true });
         }
         case "press": {
           if (!tab) return failResult(new Error("Browser tab not found."));
@@ -473,12 +485,12 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
               args.target ? self.#locator(tab, args.target).press(String(args.key)) : tab.page.keyboard.press(String(args.key)),
             catch: browserFailure,
           });
-          return snapshotOrStatus({ tabId: tab.id, pressed: true });
+          return yield* snapshotOrStatus({ tabId: tab.id, pressed: true });
         }
         case "hover": {
           if (!tab) return failResult(new Error("Browser tab not found."));
           yield* Effect.tryPromise({ try: () => self.#locator(tab, args.target).hover(), catch: browserFailure });
-          return snapshotOrStatus({ tabId: tab.id, hovered: true });
+          return yield* snapshotOrStatus({ tabId: tab.id, hovered: true });
         }
         case "scroll": {
           if (!tab) return failResult(new Error("Browser tab not found."));
@@ -491,7 +503,7 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
             },
             catch: browserFailure,
           });
-          return snapshotOrStatus({ tabId: tab.id, scrolled: true });
+          return yield* snapshotOrStatus({ tabId: tab.id, scrolled: true });
         }
         case "select_option": {
           if (!tab) return failResult(new Error("Browser tab not found."));
@@ -499,7 +511,7 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
             try: () => self.#locator(tab, args.target).selectOption(args.values as string[]),
             catch: browserFailure,
           });
-          return snapshotOrStatus({ tabId: tab.id, selected: true });
+          return yield* snapshotOrStatus({ tabId: tab.id, selected: true });
         }
         case "set_checked": {
           if (!tab) return failResult(new Error("Browser tab not found."));
@@ -507,7 +519,7 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
             try: () => self.#locator(tab, args.target).setChecked(Boolean(args.checked)),
             catch: browserFailure,
           });
-          return snapshotOrStatus({ tabId: tab.id, checked: Boolean(args.checked) });
+          return yield* snapshotOrStatus({ tabId: tab.id, checked: Boolean(args.checked) });
         }
         case "wait_for": {
           if (!tab) return failResult(new Error("Browser tab not found."));
@@ -521,7 +533,7 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
             catch: browserFailure,
           });
           tab.revision += 1;
-          return textResult(self.#buildSnapshot(tab));
+          return textResult(yield* buildSnapshot(tab));
         }
         case "evaluate": {
           if (!tab) return failResult(new Error("Browser tab not found."));
@@ -541,7 +553,8 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
             try: () => self.#runScript(tab, String(args.script), timeoutMs),
             catch: browserFailure,
           });
-          return textResult({ result: result ?? null, ...(args.finalSnapshot ? { snapshot: self.#buildSnapshot(tab) } : {}) });
+          const finalSnapshot = args.finalSnapshot ? yield* buildSnapshot(tab) : null;
+          return textResult({ result: result ?? null, ...(finalSnapshot ? { snapshot: finalSnapshot } : {}) });
         }
         case "screenshot": {
           if (!tab) return failResult(new Error("Browser tab not found."));
@@ -614,15 +627,7 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
   }
 
   capturePreview(tabId: string): Effect.Effect<unknown, BrowserOperationError> {
-    return Effect.tryPromise({
-      try: async () => {
-        const tab = this.#tabs.get(tabId);
-        if (!tab) return { tabId, image: null };
-        const buffer = await tab.page.screenshot().catch(() => null);
-        return { tabId, image: buffer ? `data:image/png;base64,${buffer.toString("base64")}` : null };
-      },
-      catch: browserFailure,
-    });
+    return Effect.succeed({ tabId, image: null });
   }
 
   setVisible(_input: { visible: boolean; bounds?: unknown }): Effect.Effect<void, BrowserOperationError> {
