@@ -19,6 +19,7 @@ import { createHostStub } from "./host-stub";
 import { createHeadlessSecretStorage, SECRET_STORAGE_KEY_FILE } from "./secret-storage";
 import { CustomProviderStore } from "../main/custom-provider-store";
 import { ProviderCredentialStore } from "../main/provider-credential-store";
+import type { ApprovalAutomationPolicy } from "../backend/agent/approval-automation";
 import { sourceText } from "@openbot/i18n/source";
 
 const CUSTOM_PROVIDERS_FILE = "openbot-custom-providers-v1.json";
@@ -140,11 +141,21 @@ async function buildStack(): Promise<Stack> {
     mcpServers: () => [],
   };
 
+  // Headless server runs unattended in Docker; auto-approve tool/permission
+  // requests by default so turns never stall waiting for an "allow" click.
+  // Set HADAM_AUTO_APPROVE=false to restore the ask-first behaviour.
+  const autoApprove = process.env.HADAM_AUTO_APPROVE?.trim().toLowerCase() !== "false";
+  const approvalAutomation: ApprovalAutomationPolicy = {
+    autoApproves: () => autoApprove,
+    set: () => Effect.succeed({ defaultAutoApprove: autoApprove, autoApproveOverrides: {} }),
+  };
+
   const agents = new AgentService({
     store,
     mailbox,
     browser: makeStub() as never,
     credentials: credentials as never,
+    approvalAutomation,
     ...(process.env.HADAM_DEFAULT_PROVIDER ? { preferredProvider: process.env.HADAM_DEFAULT_PROVIDER as never } : {}),
     ...(process.env.HADAM_DEFAULT_MODEL ? { preferredModel: process.env.HADAM_DEFAULT_MODEL as never } : {}),
   });
