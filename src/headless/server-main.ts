@@ -13,6 +13,7 @@ import { TeamWebRtcHostGateway } from "../main/team-webrtc-host-gateway";
 import { RemoteWorkflowError } from "../main/remote-service-effects";
 import { isFinalClientError } from "../main/central-auth-manager";
 import { NodeTeamWebRtcBridge } from "./node-team-webrtc-bridge";
+import { HeadlessBrowserHost } from "./headless-browser-host";
 import { createHeadlessCentralAuthManager } from "./account-access";
 import { createControlServer, type ControlServer } from "./control-server";
 import { createHostStub } from "./host-stub";
@@ -92,6 +93,7 @@ interface Stack {
   api: TeamApiServer;
   localApiPort: number;
   identity: { serverId: string; serverName: string; publicKey: string };
+  browser: HeadlessBrowserHost | null;
 }
 
 async function fetchCustomModels(baseUrl: string, apiKey: string | null): Promise<{ id: string; name: string }[]> {
@@ -190,10 +192,16 @@ async function buildStack(): Promise<Stack> {
     set: () => Effect.succeed({ defaultAutoApprove: autoApprove, autoApproveOverrides: {} }),
   };
 
+  // F1 (opsi B): browser headless nyata (Chromium/Playwright) bila HADAM_HEADLESS_BROWSER on.
+  // Default on; set HADAM_HEADLESS_BROWSER=false untuk kembali ke stub (tanpa browser).
+  const headlessBrowserEnabled = process.env.HADAM_HEADLESS_BROWSER?.trim().toLowerCase() !== "false";
+  const browser = headlessBrowserEnabled ? new HeadlessBrowserHost({ maxTabs: 2 }) : null;
+  const browserDep = (browser ?? makeHeadlessBrowser()) as never;
+
   const agents = new AgentService({
     store,
     mailbox,
-    browser: makeStub() as never,
+    browser: browserDep,
     credentials: credentials as never,
     approvalAutomation,
     ...(process.env.HADAM_DEFAULT_PROVIDER ? { preferredProvider: process.env.HADAM_DEFAULT_PROVIDER as never } : {}),
@@ -218,12 +226,12 @@ async function buildStack(): Promise<Stack> {
     store: teamStore,
     agents: agents as never,
     mailbox: mailbox as never,
-    browser: makeHeadlessBrowser() as never,
+    browser: browserDep,
     hiddenAgents: agents as never,
     appVersion: VERSION,
   });
   const localApiPort = await Effect.runPromise(api.start());
-  return { centralAuth, teamStore, api, localApiPort, identity };
+  return { centralAuth, teamStore, api, localApiPort, identity, browser };
 }
 
 async function ensureRegistered(stack: Stack): Promise<void> {
@@ -311,6 +319,14 @@ async function main(): Promise<void> {
 
   await ensureRegistered(stack);
   void publishLoop(stack);
+
+  // F6 lifecycle: tutup Chromium saat shutdown.
+  const shutdown = (): void => {
+    if (stack.browser) void stack.browser.dispose().finally(() => process.exit(0));
+    else process.exit(0);
+  };
+  process.once("SIGTERM", shutdown);
+  process.once("SIGINT", shutdown);
 }
 
 main().catch((error) => {

@@ -11,12 +11,15 @@ import { advertisedJsonSchema } from "./advertised-json-schema";
 import { nullStructuredItemPaths, withSchemaTypes } from "./schema-typed-arguments";
 import { toolGuidance } from "./tool-guidance";
 
-// Headless server (Docker) has no embedded browser. When HADAM_HEADLESS is set,
-// omit OpenBot's browser tools from the catalog injected into the agent so it
-// uses the provider's own web tools (e.g. opencode websearch/webfetch) instead
-// of calling a stub that returns MCP -32603. BUILTIN_TOOL_CATALOG stays full so
-// requireTool() (which runs at module load) keeps resolving browser tools.
-const HEADLESS_NO_BROWSER = process.env.HADAM_HEADLESS?.trim().toLowerCase() === "true";
+// Headless server (Docker) has no embedded browser by default. When HADAM_HEADLESS
+// is set and HADAM_HEADLESS_BROWSER is not "true", omit OpenBot's browser tools from
+// the catalog injected into the agent so it uses the provider's own web tools (e.g.
+// opencode websearch/webfetch) instead of calling a stub that returns MCP -32603.
+// With a real headless Chromium (HADAM_HEADLESS_BROWSER=true), keep the browser tools.
+// BUILTIN_TOOL_CATALOG stays full so requireTool() (module load) keeps resolving them.
+const HEADLESS_NO_BROWSER =
+  process.env.HADAM_HEADLESS?.trim().toLowerCase() === "true" &&
+  process.env.HADAM_HEADLESS_BROWSER?.trim().toLowerCase() !== "true";
 
 export const BUILTIN_TOOL_CATALOG = [OPENBOT_DYNAMIC_TOOLS, ...BROWSER_DYNAMIC_TOOLS].flatMap((namespace) =>
   namespace.tools.map((tool) => ({

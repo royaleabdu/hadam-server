@@ -11,6 +11,7 @@ services:
       OPENBOT_REMOTE_SIGNAL_URL: wss://signal.openbot.run/v1/signal
       HADAM_VERSION: 0.0.0
       HADAM_HEADLESS: "true"
+      HADAM_HEADLESS_BROWSER: "true"
       HADAM_DEFAULT_PROVIDER: opencode
       HADAM_DEFAULT_MODEL: opencode/deepseek-v4.1-flash-free
       HADAM_CUSTOM_PROVIDER_ID: omniroute
@@ -20,7 +21,7 @@ services:
       HADAM_CUSTOM_PROVIDER_MODELS: FreeH,Ernie
     volumes:
       - hadam-data:/data
-    shm_size: 256mb
+    shm_size: 1gb
     stop_grace_period: 60s
 
 volumes:
