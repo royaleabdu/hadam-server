@@ -216,7 +216,10 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
     const elements: any[] = [];
     try {
       const locator = tab.page.locator(SELECTOR);
-      const count = Math.min(await locator.count(), 150);
+      const rawCount = await locator.count();
+      const count = Math.min(rawCount, 150);
+      if (process.env.HADAM_BROWSER_DEBUG === "true")
+        console.error(`[browser-debug] selector count=${rawCount} (capped ${count})`);
       for (let i = 0; i < count; i += 1) {
         const el = locator.nth(i);
         let box: any = null;
@@ -225,7 +228,8 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
         } catch {
           box = null;
         }
-        if (!box || box.width <= 0 || box.height <= 0) continue;
+        // Jangan skip walau box null (headless kadang tak punya layout box):
+        // elemen tetap dicatat dengan bounds null agar ref tersedia.
         const ref = `e${elements.length + 1}`;
         await el.setAttribute("data-hadam-ref", ref).catch(() => undefined);
         const tag = (await el.evaluate("e => e.tagName.toLowerCase()").catch(() => "")) as string;
@@ -256,7 +260,9 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
           value,
           states,
           disabled,
-          bounds: { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) },
+          bounds: box
+            ? { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) }
+            : null,
           frame: null,
         });
       }
@@ -267,6 +273,13 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
   }
 
   async #buildSnapshot(tab: HeadlessTab): Promise<BrowserSnapshot> {
+    // Settle: tunggu jaringan tenang + jeda singkat agar SPA selesai render.
+    try {
+      await tab.page.waitForLoadState("networkidle", { timeout: 5_000 });
+    } catch {
+      // ignore
+    }
+    await tab.page.waitForTimeout(400).catch(() => undefined);
     let text = "";
     // Teks via evaluate string sederhana (terbukti andal di runtime bun).
     try {
