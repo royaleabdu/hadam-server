@@ -4,7 +4,11 @@ RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates curl unzip tini \
   && rm -rf /var/lib/apt/lists/*
 
-RUN npm install -g bun@1.4.2 opencode-ai
+# Pin opencode-ai: rebuild selalu pasang versi ini persis (tak auto-update),
+# supaya perilaku stabil & login tak mendadak wajib lagi. Naikkan angka di sini
+# secara sadar saat ingin update, lalu rebuild.
+ARG OPENCODE_AI_VERSION=1.19.6
+RUN npm install -g bun@1.4.2 opencode-ai@${OPENCODE_AI_VERSION}
 
 WORKDIR /app
 

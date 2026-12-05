@@ -8,9 +8,9 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - **Nama project:** Hadam
 - **Slug:** hadam
 - **Dibuat:** 2026-12-04
-- **Terakhir diperbarui:** 2026-12-04
-- **last_scanned_commit:** f67ed74
-- **last_scanned_at:** 2026-12-04
+- **Terakhir diperbarui:** 2026-12-05
+- **last_scanned_commit:** f492a6e
+- **last_scanned_at:** 2026-12-05
 - **Pengelola:** faham-project
 
 > Skill ini adalah memori project. Dokumen produksi tetap di `docs/` dan dikelola lewat `opencode-coding-sop`.
@@ -63,6 +63,8 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | 2026-12-04 | Provider default OpenCode | free, tanpa sign-in | docs/tech-stack.md |
 | 2026-12-04 | Model default via env HADAM_DEFAULT_MODEL | ganti model tanpa ubah kode | docker/README.md |
 | 2026-12-04 | API key custom TIDAK di-commit | repo publik | docker/compose.yaml |
+| 2026-12-05 | Auto-approve permission headless (HADAM_AUTO_APPROVE default on) | server di Docker, tak ada yang klik "allow" | src/headless/server-main.ts |
+| 2026-12-05 | Pin versi opencode-ai di Dockerfile | cegah login wajib kambuh tiap rebuild | docker/Dockerfile |
 
 ## 4. Kegagalan & solusi
 
@@ -73,8 +75,19 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | F-003 | Container crash loop di seed | save() pada provider existing throw | seed best-effort (try/catch, skip if exists) | resolved | custom-provider | src/headless/server-main.ts | 1x (2026-12-04) |
 | F-004 | Custom provider model kosong | /v1/models butuh auth / kosong | seed manual via HADAM_CUSTOM_PROVIDER_MODELS | resolved | custom-provider | docker/compose.yaml | 1x (2026-12-04) |
 | F-005 | Route admin/hiddenAgent 500 | AgentService dep minimal (admin undefined) | non-fatal; butuh layanan admin lengkap | open | team-api | src/main/team-api/provider-visibility.ts | 1x (2026-12-04) |
+| F-006 | OpenCode minta login (dulu gratis anonim) | opencode-ai dipasang tanpa pin → rebuild tarik versi baru yg wajib login | login sekali (`opencode auth login`, auth di /data) + pin versi | resolved | opencode | docker/Dockerfile | 1x (2026-12-05) |
+| F-007 | Bot minta "allow" terus-menerus | approvalAutomation undefined → selalu ask-first | auto-approve via ApprovalAutomationPolicy (env HADAM_AUTO_APPROVE, default on) | resolved | permission | src/headless/server-main.ts | 1x (2026-12-05) |
+| F-008 | Bot putus-sambung (harus keluar-masuk APK) | ICE "disconnected" transient dianggap terminal; channel sekunder tutup bunuh peer | grace 8s + restartIce; onclose hanya rpc/events yg terminal | resolved | webrtc | src/headless/node-team-webrtc-bridge.ts | 1x (2026-12-05) |
+| F-009 | Desktop connect_timeout_auth (sukses setelah beberapa coba) | host tunggu 4 channel (rpc/events/files/desktop) sebelum "connected"; auth cuma butuh rpc+events | emit "connected" saat rpc+events open (once-guard) | resolved | webrtc | src/headless/node-team-webrtc-bridge.ts | 1x (2026-12-05) |
 
 ## 5. Catatan sesi
+
+### 2026-12-05 - sesi
+- Commit: f492a6e (fix beruntun: b6a8836, 1c9c240, 1d38013, f492a6e)
+- Tujuan: stabilkan runtime headless — 3 bug operasional + audit keamanan.
+- Yang dikerjakan: seed custom provider jadi upsert (FreeH/Ernie); auto-approve permission; fix WebRTC putus-sambung (ICE grace) & connect_timeout_auth (connected saat rpc+events); audit bot-bug (0 critical/high).
+- Hasil terverifikasi: `Custom provider updated: Omniroute (2 models)`, OpenCode 14 model setelah login, `Host is online on Signal`.
+- Sisa / blocker: F-005 non-fatal; tak ada TURN relay (getIceServers kosong) → jaringan NAT keras masih bisa putus; higiene audit BUG-001/008; rebrand nama/palette/logo.
 
 ### 2026-12-04 - sesi
 - Commit: f67ed74
