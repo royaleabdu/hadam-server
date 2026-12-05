@@ -12,9 +12,10 @@ import { nullStructuredItemPaths, withSchemaTypes } from "./schema-typed-argumen
 import { toolGuidance } from "./tool-guidance";
 
 // Headless server (Docker) has no embedded browser. When HADAM_HEADLESS is set,
-// omit OpenBot's browser tools so the agent uses the provider's own web tools
-// (e.g. opencode websearch/webfetch) instead of calling a stub that returns
-// MCP -32603.
+// omit OpenBot's browser tools from the catalog injected into the agent so it
+// uses the provider's own web tools (e.g. opencode websearch/webfetch) instead
+// of calling a stub that returns MCP -32603. BUILTIN_TOOL_CATALOG stays full so
+// requireTool() (which runs at module load) keeps resolving browser tools.
 const HEADLESS_NO_BROWSER = process.env.HADAM_HEADLESS?.trim().toLowerCase() === "true";
 
 export const BUILTIN_TOOL_CATALOG = [OPENBOT_DYNAMIC_TOOLS, ...BROWSER_DYNAMIC_TOOLS].flatMap((namespace) =>
@@ -26,6 +27,8 @@ export const BUILTIN_TOOL_CATALOG = [OPENBOT_DYNAMIC_TOOLS, ...BROWSER_DYNAMIC_T
     inputSchema: tool.inputSchema,
   })),
 );
+
+const HEADLESS_TOOL_CATALOG = BUILTIN_TOOL_CATALOG.filter((tool) => tool.namespace !== OPENBOT_BROWSER_NAMESPACE);
 
 const DIRECT_NAMES = new Set([
   "ask_user",
@@ -79,12 +82,15 @@ const OWN_WEB_SEARCH_PROVIDERS: ReadonlySet<AgentProviderId> = new Set([
   "copilot",
   "mistral",
 ]);
-const OWN_WEB_SEARCH_CATALOG = BUILTIN_TOOL_CATALOG.filter(
+// Base catalog for injection: drops browser tools in headless. BUILTIN_TOOL_CATALOG
+// stays full for requireTool(); this is the filtered view handed to the agent.
+const INJECTED_TOOL_CATALOG = HEADLESS_NO_BROWSER ? HEADLESS_TOOL_CATALOG : BUILTIN_TOOL_CATALOG;
+const OWN_WEB_SEARCH_CATALOG = INJECTED_TOOL_CATALOG.filter(
   (tool) => tool.name !== `${OPENBOT_DYNAMIC_TOOLS.name}.web_search`,
 );
 
 function catalogFor(provider: AgentProviderId) {
-  return OWN_WEB_SEARCH_PROVIDERS.has(provider) ? OWN_WEB_SEARCH_CATALOG : BUILTIN_TOOL_CATALOG;
+  return OWN_WEB_SEARCH_PROVIDERS.has(provider) ? OWN_WEB_SEARCH_CATALOG : INJECTED_TOOL_CATALOG;
 }
 
 function catalogNames(catalog: typeof BUILTIN_TOOL_CATALOG): string {
@@ -162,7 +168,7 @@ function dynamicTools(definitions: ReturnType<typeof toolDefinitions>) {
   ];
 }
 
-const ALL_TOOL_DEFINITIONS = toolDefinitions(BUILTIN_TOOL_CATALOG);
+const ALL_TOOL_DEFINITIONS = toolDefinitions(INJECTED_TOOL_CATALOG);
 const OWN_WEB_SEARCH_TOOL_DEFINITIONS = toolDefinitions(OWN_WEB_SEARCH_CATALOG);
 const ALL_DYNAMIC_TOOLS = dynamicTools(ALL_TOOL_DEFINITIONS);
 const OWN_WEB_SEARCH_DYNAMIC_TOOLS = dynamicTools(OWN_WEB_SEARCH_TOOL_DEFINITIONS);
