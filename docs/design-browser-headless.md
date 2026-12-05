@@ -62,8 +62,8 @@ yang sesungguhnya, sehingga tool browser OpenBot berfungsi untuk **model apa pun
 | Fase | Hasil | Bukti |
 |---|---|---|
 | **F0 Spike** | Playwright+Chromium headless di container; `page.goto`+`snapshot`+`click` via skrip. | ✅ **Terbukti** (`BROWSER_SPIKE_OK`, 2026-12-05). `PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright`. |
-| **F1 Host inti** | `HeadlessBrowserHost`: `open/list_tabs/status/close` + event `onChanged`. | unit/e2e tool `open`. |
-| **F2 Aksi** | `navigate/click/type/press/hover/scroll/select/set_checked/wait_for`. | e2e tiap aksi. |
+| **F1 Host inti** | `HeadlessBrowserHost`: `open/list_tabs/status/close` + event `onChanged`. | ✅ **Terbukti** (2026-12-05). `getDisplayState` + surface `TeamApiBrowser` ditambahkan (panel tak 500). |
+| **F2 Aksi** | `navigate/click/type/press/hover/scroll/select/set_checked/wait_for`. | ✅ **Terbukti** (2026-12-05): snapshot DOM (teks via `body.innerText`) + aksi; FreeH baca Kompas (judul+tautan). `run_script`/`evaluate` jalan. |
 | **F3 Snapshot** | `snapshot`/`evaluate`/`run_script` format kompatibel. | e2e snapshot dipakai model. |
 | **F4 Dialog/upload** | `handle_dialog`/`upload_files`. | e2e. |
 | **F5 Wire** | `server-main.ts` pakai `HeadlessBrowserHost`; **hapus gate `HADAM_HEADLESS`**; `HADAM_HEADLESS_BROWSER` default on. | turn Ernie browsing. |

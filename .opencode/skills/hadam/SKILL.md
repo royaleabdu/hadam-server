@@ -81,6 +81,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | F-007 | Bot minta "allow" terus-menerus | approvalAutomation undefined → selalu ask-first | auto-approve via ApprovalAutomationPolicy (env HADAM_AUTO_APPROVE, default on) | resolved | permission | src/headless/server-main.ts | 1x (2026-12-05) |
 | F-008 | Bot putus-sambung (harus keluar-masuk APK) | ICE "disconnected" transient dianggap terminal; channel sekunder tutup bunuh peer | grace 8s + restartIce; onclose hanya rpc/events yg terminal | resolved | webrtc | src/headless/node-team-webrtc-bridge.ts | 1x (2026-12-05) |
 | F-009 | Desktop connect_timeout_auth (sukses setelah beberapa coba) | host tunggu 4 channel (rpc/events/files/desktop) sebelum "connected"; auth cuma butuh rpc+events | emit "connected" saat rpc+events open (once-guard) | resolved | webrtc | src/headless/node-team-webrtc-bridge.ts | 1x (2026-12-05) |
+| F-010 | Browser headless (opsi B) -32603 lalu snapshot kosong | tool browser OpenBot dibacking stub; lalu accessibility snapshot kosong; page.evaluate(COLLECT_SCRIPT) string undefined | HeadlessBrowserHost (Playwright/Chromium) + snapshot DOM async (text via body.innerText, elements via COLLECT_ELEMENTS_SCRIPT) + surface TeamApiBrowser | resolved (F1/F2) | browser | src/headless/headless-browser-host.ts | 1x (2026-12-05) |
 
 ## 5. Catatan sesi
 
