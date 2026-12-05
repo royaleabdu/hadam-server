@@ -11,14 +11,21 @@ import { advertisedJsonSchema } from "./advertised-json-schema";
 import { nullStructuredItemPaths, withSchemaTypes } from "./schema-typed-arguments";
 import { toolGuidance } from "./tool-guidance";
 
-export const BUILTIN_TOOL_CATALOG = [OPENBOT_DYNAMIC_TOOLS, ...BROWSER_DYNAMIC_TOOLS].flatMap((namespace) =>
-  namespace.tools.map((tool) => ({
-    namespace: namespace.name,
-    tool: tool.name,
-    name: `${namespace.name}.${tool.name}`,
-    description: tool.description,
-    inputSchema: tool.inputSchema,
-  })),
+// Headless server (Docker) has no embedded browser. When HADAM_HEADLESS is set,
+// omit OpenBot's browser tools so the agent uses the provider's own web tools
+// (e.g. opencode websearch/webfetch) instead of calling a stub that returns
+// MCP -32603.
+const HEADLESS_NO_BROWSER = process.env.HADAM_HEADLESS?.trim().toLowerCase() === "true";
+
+export const BUILTIN_TOOL_CATALOG = [OPENBOT_DYNAMIC_TOOLS, ...(HEADLESS_NO_BROWSER ? [] : BROWSER_DYNAMIC_TOOLS)].flatMap(
+  (namespace) =>
+    namespace.tools.map((tool) => ({
+      namespace: namespace.name,
+      tool: tool.name,
+      name: `${namespace.name}.${tool.name}`,
+      description: tool.description,
+      inputSchema: tool.inputSchema,
+    })),
 );
 
 const DIRECT_NAMES = new Set([
@@ -50,11 +57,13 @@ export const DIRECT_BROWSER_TOOL_DEFINITIONS = BROWSER_TOOL_DEFINITIONS.filter((
   DIRECT_BROWSER_NAMES.has(definition.name),
 );
 
-const DIRECT_BROWSER_DYNAMIC_TOOLS = BROWSER_DYNAMIC_TOOLS.map((namespace) => ({
-  ...namespace,
-  description: "OpenBot's private, persistent browser. Run the other openbot_browser tools with openbot.tool_call.",
-  tools: namespace.tools.filter((tool) => DIRECT_BROWSER_NAMES.has(tool.name)),
-}));
+const DIRECT_BROWSER_DYNAMIC_TOOLS = HEADLESS_NO_BROWSER
+  ? []
+  : BROWSER_DYNAMIC_TOOLS.map((namespace) => ({
+      ...namespace,
+      description: "OpenBot's private, persistent browser. Run the other openbot_browser tools with openbot.tool_call.",
+      tools: namespace.tools.filter((tool) => DIRECT_BROWSER_NAMES.has(tool.name)),
+    }));
 
 const OWN_WEB_SEARCH_PROVIDERS: ReadonlySet<AgentProviderId> = new Set([
   "codex",
