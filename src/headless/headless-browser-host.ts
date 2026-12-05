@@ -263,8 +263,9 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
               : null,
             frame: null,
           });
-        } catch {
-          // lewati elemen bermasalah, lanjut
+        } catch (error) {
+          if (process.env.HADAM_BROWSER_DEBUG === "true")
+            console.error(`[browser-debug] element ${i} failed: ${error instanceof Error ? error.message : String(error)}`);
         }
       }
       if (process.env.HADAM_BROWSER_DEBUG === "true")
