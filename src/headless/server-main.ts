@@ -31,6 +31,14 @@ const VERSION = process.env.HADAM_VERSION?.trim() || "0.0.0";
 const CONTROL_SOCKET_FILE = "control.sock";
 const RECONNECT_DELAY_MS = 5_000;
 
+// Generic auto-stub: every property/call yields another stub. Used where the
+// consumer only needs the dependency to exist and never inspects return values
+// (e.g. AgentService's browser host in headless mode).
+function makeStub(): unknown {
+  const fn = (): unknown => makeStub();
+  return new Proxy(fn, { get: () => makeStub(), apply: () => makeStub(), construct: () => makeStub() });
+}
+
 // Headless server has no embedded browser. Return a stub whose read methods
 // yield empty state and whose actions fail with a clean 503 HttpError, so the
 // team-api responds with a clear "browser unavailable" message instead of an
@@ -38,7 +46,7 @@ const RECONNECT_DELAY_MS = 5_000;
 function makeHeadlessBrowser(): unknown {
   const unavailable = <A = never>(): Effect.Effect<A, { readonly cause: unknown }> =>
     Effect.fail({ cause: new HttpError(503, sourceText("error.team.browserViewUnavailable")) });
-  return {
+  const overrides: Record<string, () => unknown> = {
     listTabs: () => [],
     getDisplayState: () => ({ tabs: [], activeTabId: null }),
     getControlState: () => ({ sessions: [] }),
@@ -62,6 +70,9 @@ function makeHeadlessBrowser(): unknown {
     changeElementNotes: () => unavailable(),
     takeElementNotes: () => unavailable(),
   };
+  // Any method not overridden falls back to a generic no-op stub so an
+  // unexpected call never crashes the host.
+  return new Proxy(overrides, { get: (target, prop) => (prop in target ? target[prop] : makeStub()) });
 }
 
 const toWorkflowError = (cause: unknown): RemoteWorkflowError => new RemoteWorkflowError({ cause });
@@ -182,7 +193,7 @@ async function buildStack(): Promise<Stack> {
   const agents = new AgentService({
     store,
     mailbox,
-    browser: makeHeadlessBrowser() as never,
+    browser: makeStub() as never,
     credentials: credentials as never,
     approvalAutomation,
     ...(process.env.HADAM_DEFAULT_PROVIDER ? { preferredProvider: process.env.HADAM_DEFAULT_PROVIDER as never } : {}),
