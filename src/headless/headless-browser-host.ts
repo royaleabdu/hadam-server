@@ -49,10 +49,6 @@ function failResult(error: unknown): DynamicToolResult {
   };
 }
 
-// Ekspresi tunggal (bukan IIFE/statement) agar andal di page.evaluate runtime bun:
-// filter elemen terlihat lalu map -> pasang data-hadam-ref + kumpulkan metadata.
-const COLLECT_ELEMENTS_SCRIPT = `Array.from(document.querySelectorAll('a,button,input,textarea,select,summary,[role="button"],[role="link"],[role="textbox"],[role="checkbox"],[role="radio"],[role="menuitem"],[role="option"],[role="tab"],[tabindex],h1,h2,h3,h4,h5,h6')).filter(function(el){var r=el.getBoundingClientRect();return r.width>0&&r.height>0;}).map(function(el,idx){var ref='e'+(idx+1);el.setAttribute('data-hadam-ref',ref);var tag=el.tagName.toLowerCase();var role=el.getAttribute('role')||(tag==='a'?'link':tag==='button'?'button':tag==='input'?'textbox':tag);var raw=el.getAttribute('aria-label')||el.value||el.getAttribute('placeholder')||el.innerText||'';var name=String(raw).trim().slice(0,300);var value=(typeof el.value!=='undefined'&&el.value!==null)?String(el.value):null;var states=[];if(el.disabled)states.push('disabled');if(el.checked)states.push('checked');if(el.getAttribute('aria-expanded')==='true')states.push('expanded');if(el.getAttribute('aria-selected')==='true')states.push('selected');var r=el.getBoundingClientRect();return {ref:ref,role:role,name:name,description:'',tag:tag,value:value,states:states,disabled:Boolean(el.disabled),bounds:{x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)},frame:null;});`;
-
 export class HeadlessBrowserHost implements AgentBrowserHost {
   readonly #maxTabs: number;
   readonly #viewport: { width: number; height: number };
@@ -211,23 +207,75 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
     });
   }
 
+  async #collectElements(tab: HeadlessTab): Promise<any[]> {
+    // Ambil elemen via API locator Playwright (andal), bukan page.evaluate string.
+    const SELECTOR =
+      'a,button,input,textarea,select,summary,[role="button"],[role="link"],[role="textbox"],' +
+      '[role="checkbox"],[role="radio"],[role="menuitem"],[role="option"],[role="tab"],[tabindex],' +
+      "h1,h2,h3,h4,h5,h6";
+    const elements: any[] = [];
+    try {
+      const locator = tab.page.locator(SELECTOR);
+      const count = Math.min(await locator.count(), 150);
+      for (let i = 0; i < count; i += 1) {
+        const el = locator.nth(i);
+        let box: any = null;
+        try {
+          box = await el.boundingBox();
+        } catch {
+          box = null;
+        }
+        if (!box || box.width <= 0 || box.height <= 0) continue;
+        const ref = `e${elements.length + 1}`;
+        await el.setAttribute("data-hadam-ref", ref).catch(() => undefined);
+        const tag = (await el.evaluate("e => e.tagName.toLowerCase()").catch(() => "")) as string;
+        const roleAttr = await el.getAttribute("role").catch(() => null);
+        const role = roleAttr || (tag === "a" ? "link" : tag === "button" ? "button" : tag === "input" ? "textbox" : tag);
+        let name =
+          (await el.getAttribute("aria-label").catch(() => null)) ||
+          (await el.getAttribute("placeholder").catch(() => null)) ||
+          "";
+        if (!name) name = ((await el.textContent().catch(() => "")) || "").trim().slice(0, 300);
+        let value: string | null = null;
+        try {
+          value = await el.inputValue();
+        } catch {
+          value = null;
+        }
+        const disabled = (await el.getAttribute("disabled").catch(() => null)) !== null;
+        const checked = (await el.getAttribute("checked").catch(() => null)) !== null;
+        const states: string[] = [];
+        if (disabled) states.push("disabled");
+        if (checked) states.push("checked");
+        elements.push({
+          ref,
+          role,
+          name: name.slice(0, 300),
+          description: "",
+          tag: tag || "node",
+          value,
+          states,
+          disabled,
+          bounds: { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) },
+          frame: null,
+        });
+      }
+    } catch {
+      // elements best-effort
+    }
+    return elements;
+  }
+
   async #buildSnapshot(tab: HeadlessTab): Promise<BrowserSnapshot> {
     let text = "";
-    let elements: any[] = [];
-    // Pakai evaluate string sederhana (terbukti jalan di run_script). Hindari IIFE
-    // kompleks yang mengembalikan kosong di runtime bun.
+    // Teks via evaluate string sederhana (terbukti andal di runtime bun).
     try {
       const got = await tab.page.evaluate("document.body ? document.body.innerText : ''");
       if (typeof got === "string") text = got;
     } catch {
       // page may be navigating
     }
-    try {
-      const got = await tab.page.evaluate(COLLECT_ELEMENTS_SCRIPT);
-      if (Array.isArray(got)) elements = got;
-    } catch {
-      // elements best-effort
-    }
+    const elements = await this.#collectElements(tab);
     const truncated = text.length > SNAPSHOT_TEXT_LIMIT;
     if (truncated) text = text.slice(0, SNAPSHOT_TEXT_LIMIT);
     let title = "";
@@ -527,10 +575,10 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
         }
         case "screenshot": {
           if (!tab) return failResult(new Error("Browser tab not found."));
-          const buffer = yield* Effect.tryPromise({
+          const buffer = (yield* Effect.tryPromise({
             try: () => (args.ref ? self.#locator(tab, { kind: "ref", ref: args.ref }).screenshot() : tab.page.screenshot()),
             catch: browserFailure,
-          });
+          })) as Buffer;
           return { success: true, contentItems: [{ type: "inputImage", imageUrl: `data:image/png;base64,${buffer.toString("base64")}` }] };
         }
         default:
