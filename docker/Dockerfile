@@ -10,6 +10,14 @@ RUN apt-get update \
 ARG OPENCODE_AI_VERSION=1.19.6
 RUN npm install -g bun@1.4.2 opencode-ai@${OPENCODE_AI_VERSION}
 
+# F0 spike (opsi B): Playwright + Chromium headless untuk tool browser nyata.
+# Pin versi; `playwright install --with-deps chromium` menarik Chromium + lib OS.
+# PLAYWRIGHT_GLOBAL dipakai skrip spike (createRequire) agar ESM menemukan modul global.
+ARG PLAYWRIGHT_VERSION=1.49.1
+RUN npm install -g playwright@${PLAYWRIGHT_VERSION} \
+  && playwright install --with-deps chromium
+ENV PLAYWRIGHT_GLOBAL=/usr/local/lib/node_modules
+
 WORKDIR /app
 
 COPY package.json bun.lock ./
