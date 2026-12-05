@@ -17,15 +17,14 @@ import { toolGuidance } from "./tool-guidance";
 // MCP -32603.
 const HEADLESS_NO_BROWSER = process.env.HADAM_HEADLESS?.trim().toLowerCase() === "true";
 
-export const BUILTIN_TOOL_CATALOG = [OPENBOT_DYNAMIC_TOOLS, ...(HEADLESS_NO_BROWSER ? [] : BROWSER_DYNAMIC_TOOLS)].flatMap(
-  (namespace) =>
-    namespace.tools.map((tool) => ({
-      namespace: namespace.name,
-      tool: tool.name,
-      name: `${namespace.name}.${tool.name}`,
-      description: tool.description,
-      inputSchema: tool.inputSchema,
-    })),
+export const BUILTIN_TOOL_CATALOG = [OPENBOT_DYNAMIC_TOOLS, ...BROWSER_DYNAMIC_TOOLS].flatMap((namespace) =>
+  namespace.tools.map((tool) => ({
+    namespace: namespace.name,
+    tool: tool.name,
+    name: `${namespace.name}.${tool.name}`,
+    description: tool.description,
+    inputSchema: tool.inputSchema,
+  })),
 );
 
 const DIRECT_NAMES = new Set([
