@@ -56,6 +56,7 @@ interface ClientState {
   channels: Partial<Record<TeamWebRtcChannel, RTCDataChannel>>;
   decoders: Partial<Record<TeamWebRtcChannel, TeamWebRtcPayloadDecoder>>;
   closed: boolean;
+  graceTimer: ReturnType<typeof setTimeout> | null;
 }
 
 interface HostState {
@@ -71,6 +72,10 @@ interface HostState {
 
 const DATA_CHANNEL_LOW_BYTES = 64 * 1024;
 const DESKTOP_CHANNEL_LABEL = "openbot.remote-desktop.signal.v1";
+// A transient ICE "disconnected" state is recoverable (mobile radio handoff,
+// NAT rebinding). Wait this long for the connection to recover before treating
+// it as a real teardown, and nudge it with an ICE restart.
+const ICE_RECOVERY_GRACE_MS = 8_000;
 
 function channelKind(label: string): TeamWebRtcChannel | null {
   if (label === TEAM_PROTOCOL_V2_CHANNELS.rpc) return "rpc";
@@ -293,6 +298,7 @@ export class NodeTeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
         channels: {},
         decoders: {},
         closed: false,
+        graceTimer: null,
       };
       state.clients.set(client.id, client);
       this.emit("incoming", client.id, {
@@ -371,11 +377,44 @@ export class NodeTeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
     };
     connection.onconnectionstatechange = () => {
       if (connection.connectionState === "failed") this.emit("error", client.id, "webrtc_failed", "The peer connection failed.");
-      if (connection.connectionState === "closed" || connection.connectionState === "disconnected") {
+      if (connection.connectionState === "connected") {
+        this.#clearGraceTimer(client);
+        return;
+      }
+      if (connection.connectionState === "disconnected") {
+        // Transient on mobile networks; try to recover instead of tearing down.
+        this.#beginIceRecovery(client);
+        return;
+      }
+      if (connection.connectionState === "closed") {
+        this.#clearGraceTimer(client);
         this.emit("disconnected", client.id);
       }
     };
     return connection;
+  }
+
+  #beginIceRecovery(client: ClientState): void {
+    if (client.closed || client.graceTimer) return;
+    try {
+      void client.peerConnection?.restartIce();
+    } catch {
+      // restartIce is best-effort; the grace timer still guards recovery.
+    }
+    client.graceTimer = setTimeout(() => {
+      client.graceTimer = null;
+      if (client.closed) return;
+      // Still not connected after the grace window: treat as a real drop.
+      if (client.peerConnection && client.peerConnection.connectionState !== "connected") {
+        this.emit("disconnected", client.id);
+      }
+    }, ICE_RECOVERY_GRACE_MS);
+  }
+
+  #clearGraceTimer(client: ClientState): void {
+    if (!client.graceTimer) return;
+    clearTimeout(client.graceTimer);
+    client.graceTimer = null;
   }
 
   #bindDataChannel(client: ClientState, kind: TeamWebRtcChannel, channel: RTCDataChannel): void {
@@ -405,7 +444,13 @@ export class NodeTeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
     channel.onerror = () => this.emit("error", client.id, "data_channel_error", `The ${kind} data channel failed.`);
     channel.onclose = () => {
       if (client.channels[kind] !== channel) return;
-      this.emit("disconnected", client.id);
+      client.channels[kind] = undefined;
+      // Only the primary channels carry the session. A secondary channel
+      // (files/desktop) closing must not tear down the whole peer.
+      if (kind === "files" || kind === "desktop") return;
+      const primaryOpen =
+        client.channels.rpc?.readyState === "open" && client.channels.events?.readyState === "open";
+      if (!primaryOpen) this.emit("disconnected", client.id);
     };
   }
 
@@ -415,6 +460,7 @@ export class NodeTeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
 
   #dropClient(state: HostState, client: ClientState): void {
     client.closed = true;
+    this.#clearGraceTimer(client);
     client.peerConnection?.close();
     client.peerConnection = null;
     client.channels = {};
