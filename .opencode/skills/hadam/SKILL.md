@@ -31,6 +31,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | `AGENTS.md` | operating rules | ada | 2026-12-04 | aturan SOP project |
 | `docs/PRD.md` | PRD | ada | 2026-12-04 | REQ-001..008 |
 | `docs/design-document.md` | design | ada | 2026-12-04 | |
+| `docs/design-workflow-headless.md` | design | draft | 2026-12-05 | plan Workflow headless (opsi B) |
 | `docs/tech-stack.md` | tech stack | ada | 2026-12-04 | |
 | `docs/implementation-plan.md` | plan | ada | 2026-12-04 | 8 langkah |
 | `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-04 | log eksekusi |
