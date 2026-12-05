@@ -20,6 +20,7 @@ import { createHeadlessSecretStorage, SECRET_STORAGE_KEY_FILE } from "./secret-s
 import { CustomProviderStore } from "../main/custom-provider-store";
 import { ProviderCredentialStore } from "../main/provider-credential-store";
 import type { ApprovalAutomationPolicy } from "../backend/agent/approval-automation";
+import { HttpError } from "../main/team-api/http-error";
 import { sourceText } from "@openbot/i18n/source";
 
 const CUSTOM_PROVIDERS_FILE = "openbot-custom-providers-v1.json";
@@ -30,9 +31,37 @@ const VERSION = process.env.HADAM_VERSION?.trim() || "0.0.0";
 const CONTROL_SOCKET_FILE = "control.sock";
 const RECONNECT_DELAY_MS = 5_000;
 
-function makeStub(): unknown {
-  const fn = (): unknown => makeStub();
-  return new Proxy(fn, { get: () => makeStub(), apply: () => makeStub(), construct: () => makeStub() });
+// Headless server has no embedded browser. Return a stub whose read methods
+// yield empty state and whose actions fail with a clean 503 HttpError, so the
+// team-api responds with a clear "browser unavailable" message instead of an
+// unhandled exception surfacing as http/500/team_api_error.
+function makeHeadlessBrowser(): unknown {
+  const unavailable = <A = never>(): Effect.Effect<A, { readonly cause: unknown }> =>
+    Effect.fail({ cause: new HttpError(503, sourceText("error.team.browserViewUnavailable")) });
+  return {
+    listTabs: () => [],
+    getDisplayState: () => ({ tabs: [], activeTabId: null }),
+    getControlState: () => ({ sessions: [] }),
+    isPrivate: () => false,
+    releaseUserControl: () => undefined,
+    stopTeach: () => [],
+    open: () => unavailable(),
+    activate: () => unavailable(),
+    navigate: () => unavailable(),
+    loadUrl: () => unavailable(),
+    reload: () => unavailable(),
+    close: () => unavailable(),
+    capturePreview: () => unavailable(),
+    setVisible: () => unavailable(),
+    takeUserControl: () => unavailable(),
+    startTeach: () => unavailable(),
+    stop: () => unavailable(),
+    answerPermission: () => unavailable(),
+    importSignIn: () => unavailable(),
+    answerHttpSignIn: () => unavailable(),
+    changeElementNotes: () => unavailable(),
+    takeElementNotes: () => unavailable(),
+  };
 }
 
 const toWorkflowError = (cause: unknown): RemoteWorkflowError => new RemoteWorkflowError({ cause });
@@ -153,7 +182,7 @@ async function buildStack(): Promise<Stack> {
   const agents = new AgentService({
     store,
     mailbox,
-    browser: makeStub() as never,
+    browser: makeHeadlessBrowser() as never,
     credentials: credentials as never,
     approvalAutomation,
     ...(process.env.HADAM_DEFAULT_PROVIDER ? { preferredProvider: process.env.HADAM_DEFAULT_PROVIDER as never } : {}),
@@ -178,7 +207,7 @@ async function buildStack(): Promise<Stack> {
     store: teamStore,
     agents: agents as never,
     mailbox: mailbox as never,
-    browser: makeStub() as never,
+    browser: makeHeadlessBrowser() as never,
     hiddenAgents: agents as never,
     appVersion: VERSION,
   });
