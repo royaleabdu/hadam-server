@@ -49,60 +49,41 @@ function failResult(error: unknown): DynamicToolResult {
   };
 }
 
-// Berjalan di konteks halaman: kumpulkan teks + elemen interaktif, pasang data-hadam-ref.
-function collectPageSnapshot(): { text: string; elements: any[] } {
+// Berjalan di konteks halaman (string, bukan referensi fungsi, agar andal diserialisasi
+// oleh Playwright di runtime bun): kumpulkan teks + elemen interaktif, pasang data-hadam-ref.
+const COLLECT_SCRIPT = `(() => {
   const doc = document;
-  const text = (doc.body?.innerText ?? "").toString();
-  const selector =
-    'a,button,input,textarea,select,summary,[role="button"],[role="link"],[role="textbox"],' +
-    '[role="checkbox"],[role="radio"],[role="menuitem"],[role="option"],[role="tab"],[tabindex],' +
-    "h1,h2,h3,h4,h5,h6";
-  const nodes = Array.from(doc.querySelectorAll(selector)) as HTMLElement[];
-  const elements: any[] = [];
+  const text = (doc.body && doc.body.innerText ? doc.body.innerText : "").toString();
+  const selector = 'a,button,input,textarea,select,summary,[role="button"],[role="link"],[role="textbox"],[role="checkbox"],[role="radio"],[role="menuitem"],[role="option"],[role="tab"],[tabindex],h1,h2,h3,h4,h5,h6';
+  const nodes = Array.prototype.slice.call(doc.querySelectorAll(selector));
+  const elements = [];
   let i = 0;
   for (const el of nodes) {
     const rect = el.getBoundingClientRect();
-    const visible = rect.width > 0 && rect.height > 0;
-    if (!visible) continue;
+    if (!(rect.width > 0 && rect.height > 0)) continue;
     i += 1;
-    const ref = `e${i}`;
+    const ref = "e" + i;
     el.setAttribute("data-hadam-ref", ref);
     const tag = el.tagName.toLowerCase();
     const roleAttr = el.getAttribute("role");
-    const role =
-      roleAttr ||
-      (tag === "a" ? "link" : tag === "button" ? "button" : tag === "input" ? "textbox" : tag);
-    const name =
-      (el.getAttribute("aria-label") ||
-        (el as HTMLInputElement).value ||
-        el.getAttribute("placeholder") ||
-        el.innerText ||
-        "")
-        .toString()
-        .trim()
-        .slice(0, 300);
-    const value =
-      "value" in el && (el as HTMLInputElement).value !== undefined ? String((el as HTMLInputElement).value) : null;
-    const states: string[] = [];
-    if ((el as HTMLButtonElement).disabled) states.push("disabled");
-    if ((el as HTMLInputElement).checked) states.push("checked");
+    const role = roleAttr || (tag === "a" ? "link" : tag === "button" ? "button" : tag === "input" ? "textbox" : tag);
+    const rawName = el.getAttribute("aria-label") || el.value || el.getAttribute("placeholder") || el.innerText || "";
+    const name = String(rawName).trim().slice(0, 300);
+    const value = (typeof el.value !== "undefined" && el.value !== null) ? String(el.value) : null;
+    const states = [];
+    if (el.disabled) states.push("disabled");
+    if (el.checked) states.push("checked");
     if (el.getAttribute("aria-expanded") === "true") states.push("expanded");
     if (el.getAttribute("aria-selected") === "true") states.push("selected");
     elements.push({
-      ref,
-      role,
-      name,
-      description: "",
-      tag,
-      value,
-      states,
-      disabled: Boolean((el as HTMLButtonElement).disabled),
+      ref: ref, role: role, name: name, description: "", tag: tag, value: value,
+      states: states, disabled: Boolean(el.disabled),
       bounds: { x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width), height: Math.round(rect.height) },
-      frame: null,
+      frame: null
     });
   }
-  return { text, elements };
-}
+  return { text: text, elements: elements };
+})()`;
 
 export class HeadlessBrowserHost implements AgentBrowserHost {
   readonly #maxTabs: number;
@@ -265,7 +246,8 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
   #buildSnapshot(tab: HeadlessTab): BrowserSnapshot {
     let collected: { text: string; elements: any[] } = { text: "", elements: [] };
     try {
-      collected = tab.page.evaluate(collectPageSnapshot);
+      const result = tab.page.evaluate(COLLECT_SCRIPT);
+      if (result && typeof result.text === "string") collected = result;
     } catch {
       // page may be navigating
     }
@@ -573,6 +555,138 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
           return failResult(new Error(`The "${call.tool}" browser tool is not available in headless mode (F2).`));
       }
     });
+  }
+
+  // --- TeamApiBrowser surface (panel live view di app) ---
+  // open/activate/navigate/loadUrl/reload/capturePreview/setVisible/isPrivate + no-op sisanya.
+  open(
+    url: string,
+    ownerThreadId: string | null,
+    ownerAgentId: string | null,
+    _focus: boolean,
+  ): Effect.Effect<BrowserTab, BrowserOperationError> {
+    return Effect.gen({ self: this }, function* () {
+      const tab = yield* Effect.tryPromise({
+        try: () => this.#openTab(url, ownerThreadId, ownerAgentId),
+        catch: browserFailure,
+      });
+      const found = this.listTabs().find((t) => t.id === tab.id);
+      return found ?? ({ id: tab.id, title: "", url, loading: false, ownerThreadId, ownerAgentId } as BrowserTab);
+    });
+  }
+
+  activate(tabId: string): Effect.Effect<void, BrowserOperationError> {
+    return Effect.sync(() => {
+      if (this.#tabs.has(tabId)) this.#activeTabId = tabId;
+    });
+  }
+
+  navigate(tabId: string, direction: string): Effect.Effect<void, BrowserOperationError> {
+    return Effect.tryPromise({
+      try: async () => {
+        const tab = this.#tabs.get(tabId);
+        if (!tab) return;
+        if (direction === "back") await tab.page.goBack({ timeout: 30_000 }).catch(() => undefined);
+        else if (direction === "forward") await tab.page.goForward({ timeout: 30_000 }).catch(() => undefined);
+      },
+      catch: browserFailure,
+    });
+  }
+
+  loadUrl(tabId: string, url: string): Effect.Effect<void, BrowserOperationError> {
+    return Effect.tryPromise({
+      try: async () => {
+        const tab = this.#tabs.get(tabId);
+        if (tab) await tab.page.goto(url, { waitUntil: "load", timeout: 30_000 }).catch(() => undefined);
+      },
+      catch: browserFailure,
+    });
+  }
+
+  reload(tabId: string): Effect.Effect<void, BrowserOperationError> {
+    return Effect.tryPromise({
+      try: async () => {
+        const tab = this.#tabs.get(tabId);
+        if (tab) await tab.page.reload({ timeout: 30_000 }).catch(() => undefined);
+      },
+      catch: browserFailure,
+    });
+  }
+
+  capturePreview(tabId: string): Effect.Effect<unknown, BrowserOperationError> {
+    return Effect.tryPromise({
+      try: async () => {
+        const tab = this.#tabs.get(tabId);
+        if (!tab) return { tabId, image: null };
+        const buffer = await tab.page.screenshot().catch(() => null);
+        return { tabId, image: buffer ? `data:image/png;base64,${buffer.toString("base64")}` : null };
+      },
+      catch: browserFailure,
+    });
+  }
+
+  setVisible(_input: { visible: boolean; bounds?: unknown }): Effect.Effect<void, BrowserOperationError> {
+    return Effect.void;
+  }
+
+  isPrivate(_tabId: string): boolean {
+    return false;
+  }
+
+  takeUserControl(_tabId: string, _holder: unknown): Effect.Effect<void, BrowserOperationError> {
+    return Effect.void;
+  }
+
+  releaseUserControl(_tabId: string): void {}
+  releaseUserControlHeldBy(_tabId: string): void {}
+  releaseUserControlRefused(_tabId: string): void {}
+
+  startTeach(_tabId: string, _holder: unknown): Effect.Effect<void, BrowserOperationError> {
+    return Effect.void;
+  }
+
+  stopTeach(_tabId: string, _holder: unknown, _save: boolean): unknown[] {
+    return [];
+  }
+
+  stop(tabId: string): Effect.Effect<void, BrowserOperationError> {
+    return this.close(tabId);
+  }
+
+  answerPermission(_answer: unknown): Effect.Effect<void, BrowserOperationError> {
+    return Effect.void;
+  }
+
+  importSignIn(_tabId: string, _cookies: unknown, _storage?: unknown): Effect.Effect<unknown, BrowserOperationError> {
+    return Effect.succeed({ cookies: [] });
+  }
+
+  answerHttpSignIn(_answer: unknown): Effect.Effect<void, BrowserOperationError> {
+    return Effect.void;
+  }
+
+  changeElementNotes(_change: unknown): Effect.Effect<void, BrowserOperationError> {
+    return Effect.void;
+  }
+
+  takeElementNotes(_tabId: string): Effect.Effect<unknown, BrowserOperationError> {
+    return Effect.succeed([]);
+  }
+
+  startView(..._args: unknown[]): Effect.Effect<unknown, BrowserOperationError> {
+    return Effect.succeed(null);
+  }
+
+  dispatchViewInput(..._args: unknown[]): Effect.Effect<void, BrowserOperationError> {
+    return Effect.void;
+  }
+
+  copyViewSelection(..._args: unknown[]): Effect.Effect<unknown, BrowserOperationError> {
+    return Effect.succeed(null);
+  }
+
+  answerViewDialog(..._args: unknown[]): Effect.Effect<void, BrowserOperationError> {
+    return Effect.void;
   }
 
   async dispose(): Promise<void> {
