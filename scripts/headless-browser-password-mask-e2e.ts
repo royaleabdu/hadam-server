@@ -1,7 +1,9 @@
 // M-14 e2e: snapshot browser headless TIDAK BOLEH memuat nilai input password,
-// tetapi input teks biasa tetap terbaca. Pakai data: URL lokal (offline, tanpa jaringan).
+// tetapi input teks biasa tetap terbaca. Halaman tes disajikan HTTP loopback
+// lokal (bukan data: URL — locator snapshot kosong pada dokumen data:).
 // Jalankan di container: bun scripts/headless-browser-password-mask-e2e.ts
 // (butuh Playwright/Chromium seperti spike browser; di Windows lokal akan SKIP bila modul tak ada)
+import { createServer, type Server } from "node:http";
 import { Effect } from "effect";
 
 const PASSWORD_VALUE = "s3cr3t-do-not-leak";
@@ -15,7 +17,23 @@ const PAGE_HTML = [
   '<button id="go">Continue</button>',
   "</body></html>",
 ].join("");
-const PAGE_URL = `data:text/html;base64,${Buffer.from(PAGE_HTML, "utf8").toString("base64")}`;
+
+async function startPageServer(): Promise<{ url: string; close: () => Promise<void> }> {
+  const server: Server = createServer((_request, response) => {
+    response.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+    response.end(PAGE_HTML);
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => resolve());
+  });
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error("page server has no port");
+  return {
+    url: `http://127.0.0.1:${address.port}/`,
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+  };
+}
 
 type Snap = { tabId?: string; text?: string; elements?: { ref?: string; value?: string | null; name?: string }[] };
 
@@ -48,10 +66,11 @@ async function main(): Promise<void> {
     process.exit(0);
   }
   const host = new Host({ maxTabs: 1 });
+  const pageServer = await startPageServer();
   try {
     let opened: Snap;
     try {
-      opened = await runTool(host, "open", { url: PAGE_URL });
+      opened = await runTool(host, "open", { url: pageServer.url });
     } catch (error) {
       // Chromium hanya terinstall di image Docker; di host dev tanpa browser, SKIP (bukan FAIL).
       console.log(`HEADLESS_BROWSER_PASSWORD_MASK_SKIP browser launch unavailable: ${error instanceof Error ? error.message.slice(0, 200) : String(error)}`);
@@ -81,6 +100,7 @@ async function main(): Promise<void> {
     console.log(ok ? "HEADLESS_BROWSER_PASSWORD_MASK_OK" : "HEADLESS_BROWSER_PASSWORD_MASK_UNEXPECTED");
     process.exit(ok ? 0 : 1);
   } finally {
+    await pageServer.close().catch(() => undefined);
     await host.dispose();
   }
 }
