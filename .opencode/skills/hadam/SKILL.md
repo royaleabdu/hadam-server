@@ -9,7 +9,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - **Slug:** hadam
 - **Dibuat:** 2026-12-04
 - **Terakhir diperbarui:** 2026-12-07
-- **last_scanned_commit:** 888b6fb
+- **last_scanned_commit:** de56640
 - **last_scanned_at:** 2026-12-07
 - **Pengelola:** faham-project
 
@@ -69,6 +69,8 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | 2026-12-04 | API key custom TIDAK di-commit | repo publik | docker/compose.yaml |
 | 2026-12-05 | Auto-approve permission headless (HADAM_AUTO_APPROVE default on) | server di Docker, tak ada yang klik "allow" | src/headless/server-main.ts |
 | 2026-12-05 | Pin versi opencode-ai di Dockerfile | cegah login wajib kambuh tiap rebuild | docker/Dockerfile |
+| 2026-12-07 | Update ke 0.85 via cherry-pick (BUKAN merge penuh) | merge penuh bentrok Electron/headless yang sudah diubah; pertahankan tujuan server-only tanpa Electron | docs/design-upstream-cherrypick-0.85.md |
+| 2026-12-07 | `.openbot-ref` diperbarui ke 0.85.0 (e02b18c) sebagai sumber cherry-pick | ref harus terbaru; cherry-pick fix server-side (opsi 2), uji lokal sebelum push | docs/design-upstream-cherrypick-0.85.md |
 
 ## 4. Kegagalan & solusi
 
@@ -87,6 +89,13 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | F-011 | Skills/Files "server too old" + install marketplace gagal | TeamApiServer headless tanpa opsi skills/admin.skills/marketplaceAgents/agentTemplates/storage/libraryFolders/agentTasks → kapabilitas false | buildHeadlessAdminServices (skills+marketplace+templates+storage+libraryFolders) di-wire; e2e loopback buktikan kapabilitas true | resolved (S1/S2/S3) | team-api | src/headless/headless-admin-services.ts | 1x (2026-12-07) |
 
 ## 5. Catatan sesi
+
+### 2026-12-07 - sesi (2)
+- Commit: de56640 (HADAM_VERSION=0.85.0 eksperimen + design cherry-pick).
+- Tujuan user: update server ke 0.85 **via cherry-pick opsi 2** (bukan merge penuh, agar tak ganggu Electron/headless), ref `.openbot-ref` sudah 0.85.0.
+- Hasil tes #2/#3: **masih gagal** — Files "could not load files"; Marketplace "server offline / openbot too old". Version bump tak menyelesaikan → gate bukan appVersion, tapi fitur 0.85 yang server belum punya.
+- Keputusan: lanjut cherry-pick fix server 0.85 (C4 cleanup → C1 loop guard → C2 attachment → C3 reconnect → C6 agent limit), satu per satu + uji lokal.
+- Sisa: #2/#3 butuh fitur 0.85 (source tersedia di ref); cherry-pick stabilitas jalan paralel.
 
 ### 2026-12-07 - sesi
 - Commit: 20a3ead (S1/S2/S3 skills+marketplace+files), + workflow wiring.
