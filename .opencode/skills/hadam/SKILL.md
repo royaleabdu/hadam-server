@@ -8,9 +8,9 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - **Nama project:** Hadam
 - **Slug:** hadam
 - **Dibuat:** 2026-12-04
-- **Terakhir diperbarui:** 2026-12-05
-- **last_scanned_commit:** f492a6e
-- **last_scanned_at:** 2026-12-05
+- **Terakhir diperbarui:** 2026-12-07
+- **last_scanned_commit:** 888b6fb
+- **last_scanned_at:** 2026-12-07
 - **Pengelola:** faham-project
 
 > Skill ini adalah memori project. Dokumen produksi tetap di `docs/` dan dikelola lewat `opencode-coding-sop`.
@@ -33,6 +33,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | `docs/design-document.md` | design | ada | 2026-12-04 | |
 | `docs/design-workflow-headless.md` | design | draft | 2026-12-05 | plan Workflow headless (opsi B) |
 | `docs/design-browser-headless.md` | design | draft | 2026-12-05 | plan Chromium headless (opsi B, browser nyata) |
+| `docs/design-skills-files-marketplace-headless.md` | design | draft | 2026-12-07 | plan Skills+Files+Marketplace headless (opsi B) |
 | `docs/tech-stack.md` | tech stack | ada | 2026-12-04 | |
 | `docs/implementation-plan.md` | plan | ada | 2026-12-04 | 8 langkah |
 | `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-04 | log eksekusi |
@@ -82,6 +83,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | F-008 | Bot putus-sambung (harus keluar-masuk APK) | ICE "disconnected" transient dianggap terminal; channel sekunder tutup bunuh peer | grace 8s + restartIce; onclose hanya rpc/events yg terminal | resolved | webrtc | src/headless/node-team-webrtc-bridge.ts | 1x (2026-12-05) |
 | F-009 | Desktop connect_timeout_auth (sukses setelah beberapa coba) | host tunggu 4 channel (rpc/events/files/desktop) sebelum "connected"; auth cuma butuh rpc+events | emit "connected" saat rpc+events open (once-guard) | resolved | webrtc | src/headless/node-team-webrtc-bridge.ts | 1x (2026-12-05) |
 | F-010 | Browser headless (opsi B) -32603 lalu snapshot kosong | tool browser OpenBot dibacking stub; lalu accessibility snapshot kosong; page.evaluate(COLLECT_SCRIPT) string undefined | HeadlessBrowserHost (Playwright/Chromium) + snapshot DOM async (text via body.innerText, elements via COLLECT_ELEMENTS_SCRIPT) + surface TeamApiBrowser | resolved (F1/F2) | browser | src/headless/headless-browser-host.ts | 1x (2026-12-05) |
+| F-011 | Skills/Files "server too old" + install marketplace gagal | TeamApiServer headless tanpa opsi skills/admin.skills/marketplaceAgents/agentTemplates/storage/libraryFolders/agentTasks → kapabilitas false | design doc S1-S3 (belum eksekusi) | open | team-api | docs/design-skills-files-marketplace-headless.md | 1x (2026-12-07) |
 
 ## 5. Catatan sesi
 
