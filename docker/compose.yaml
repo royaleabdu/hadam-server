@@ -9,7 +9,7 @@ services:
     environment:
       OPENBOT_AUTH_API_URL: https://api.openbot.run
       OPENBOT_REMOTE_SIGNAL_URL: wss://signal.openbot.run/v1/signal
-      HADAM_VERSION: 0.0.0
+      HADAM_VERSION: 0.85.0
       HADAM_HEADLESS: "true"
       HADAM_HEADLESS_BROWSER: "true"
       HADAM_DEFAULT_PROVIDER: opencode

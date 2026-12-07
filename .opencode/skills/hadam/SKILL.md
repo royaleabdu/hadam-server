@@ -34,6 +34,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | `docs/design-workflow-headless.md` | design | draft | 2026-12-05 | plan Workflow headless (opsi B) |
 | `docs/design-browser-headless.md` | design | draft | 2026-12-05 | plan Chromium headless (opsi B, browser nyata) |
 | `docs/design-skills-files-marketplace-headless.md` | design | draft | 2026-12-07 | plan Skills+Files+Marketplace headless (opsi B) |
+| `docs/design-upstream-cherrypick-0.85.md` | design | draft | 2026-12-07 | cherry-pick fix server 0.85 (opsi 2) |
 | `docs/tech-stack.md` | tech stack | ada | 2026-12-04 | |
 | `docs/implementation-plan.md` | plan | ada | 2026-12-04 | 8 langkah |
 | `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-04 | log eksekusi |
