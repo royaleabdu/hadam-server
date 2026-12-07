@@ -1,7 +1,7 @@
 import { chmod, mkdir } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { randomBytes } from "node:crypto";
-import { Effect } from "effect";
+import { Cause, Effect, Fiber } from "effect";
 import { createOpenBotLogger } from "@openbot/logging";
 import { OpenBotDatabase } from "../backend/openbot-database";
 import { AgentStore } from "../backend/agent-store";
@@ -336,10 +336,20 @@ async function publishLoop(stack: Stack): Promise<void> {
       continue;
     }
     // M-01: fiber gateway.start kini teramati; kegagalannya tak lagi senyap.
+    // (Effect v4: Fiber.await(fiber), bukan metode fiber.await().)
     const fiber = Effect.runFork(
       gateway.start({ hostId: stack.identity.serverId, signalUrl: bootstrap.signalUrl, ticket: bootstrap.ticket, localApiPort: stack.localApiPort }),
     );
-    void Effect.runPromise(Effect.catchCause(fiber.await()).pipe(Effect.tapCause((cause) => Effect.sync(() => logger.warn(`Signal gateway fiber ended: ${String(cause)}`)))));
+    void Effect.runPromise(
+      Fiber.await(fiber).pipe(
+        Effect.tap((exit) =>
+          Cause.isFailure(exit)
+            ? Effect.sync(() => logger.warn(`Signal gateway fiber ended: ${String(exit)}`))
+            : Effect.void,
+        ),
+        Effect.ignore,
+      ),
+    );
     const outcome = await waitForSignal(bridge, SIGNAL_READY_TIMEOUT_MS);
     if (outcome === "signalReady") {
       logger.info("Host is online on Signal.");
