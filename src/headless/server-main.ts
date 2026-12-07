@@ -277,6 +277,9 @@ async function buildStack(): Promise<Stack> {
     store: teamStore,
     agents: agents as never,
     mailbox: mailbox as never,
+    // Route channel (daftar channel untuk node output workflow "chat-channel" dsb.) hanya aktif
+    // bila `channels` diteruskan; tanpa ini GET /v1/channels membalas 400 channelsUnsupported.
+    channels: agents.channels as never,
     browser: browserDep,
     hiddenAgents: agents as never,
     skills: adminServices.skills as never,

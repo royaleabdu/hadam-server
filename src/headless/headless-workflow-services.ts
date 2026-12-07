@@ -52,6 +52,9 @@ export async function buildHeadlessWorkflows(options: {
       notify: () => undefined,
       connectionOn: () => false,
       post: () => Effect.succeed({ failure: "no-channel" } as never),
+      // Node output "chat-channel" memanggil ini; tanpa channelPost langkah langsung gagal
+      // dengan outputChannelFailed. Desktop memakai service.channels.postNote yang sama.
+      channelPost: (input: never) => agents.channels.postNote(input),
       changed: (workflowId: string, agentId?: string) => {
         agents.notifyWorkflowsChanged(workflowId, agentId);
       },
