@@ -67,15 +67,17 @@ async function main(): Promise<void> {
     });
 
     const snap = await runTool(host, "snapshot", { tabId });
+    const snapText = typeof snap.text === "string" ? snap.text : "";
     const elements = Array.isArray(snap.elements) ? snap.elements : [];
     const values = elements.map((e) => e.value).filter((v): v is string => typeof v === "string");
-    const passwordLeaked = values.some((v) => v.includes(PASSWORD_VALUE));
+    const passwordLeaked = values.some((v) => v.includes(PASSWORD_VALUE)) || snapText.includes(PASSWORD_VALUE);
     const textVisible = values.some((v) => v.includes(TEXT_VALUE));
+    console.log(`SNAP_TEXT_LEN ${snapText.length}`);
     console.log(`ELEMENTS ${elements.length}`);
     console.log(`PASSWORD_LEAKED ${passwordLeaked}`);
     console.log(`TEXT_VALUE_VISIBLE ${textVisible}`);
 
-    const ok = !passwordLeaked && textVisible;
+    const ok = !passwordLeaked && textVisible && elements.length > 0 && snapText.length > 0;
     console.log(ok ? "HEADLESS_BROWSER_PASSWORD_MASK_OK" : "HEADLESS_BROWSER_PASSWORD_MASK_UNEXPECTED");
     process.exit(ok ? 0 : 1);
   } finally {

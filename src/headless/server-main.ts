@@ -1,7 +1,7 @@
 import { chmod, mkdir } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { randomBytes } from "node:crypto";
-import { Cause, Effect, Fiber } from "effect";
+import { Effect, Exit, Fiber } from "effect";
 import { createOpenBotLogger } from "@openbot/logging";
 import { OpenBotDatabase } from "../backend/openbot-database";
 import { AgentStore } from "../backend/agent-store";
@@ -263,7 +263,12 @@ async function buildStack(): Promise<Stack> {
   await Effect.runPromise(centralAuth.initialize());
 
   // S1/S2/S3: skills + marketplace + files (aktifkan kapabilitas, hilangkan "server too old").
-  const adminServices = await buildHeadlessAdminServices({ centralAuth, agents, dataDir: dir });
+  const adminServices = await buildHeadlessAdminServices({
+    centralAuth,
+    agents,
+    dataDir: dir,
+    storageSources: { database, mailbox, channels: agents.channels },
+  });
   headlessLocalSkillTools = adminServices.localSkillTools;
   // Workflow (opsi B): aktifkan kapabilitas workflow.
   const workflows = await buildHeadlessWorkflows({ agents, mailbox, database });
@@ -336,14 +341,14 @@ async function publishLoop(stack: Stack): Promise<void> {
       continue;
     }
     // M-01: fiber gateway.start kini teramati; kegagalannya tak lagi senyap.
-    // (Effect v4: Fiber.await(fiber), bukan metode fiber.await().)
+    // (Effect v4: Fiber.await(fiber) + Exit.isFailure, bukan fiber.await()/Cause.isFailure.)
     const fiber = Effect.runFork(
       gateway.start({ hostId: stack.identity.serverId, signalUrl: bootstrap.signalUrl, ticket: bootstrap.ticket, localApiPort: stack.localApiPort }),
     );
     void Effect.runPromise(
       Fiber.await(fiber).pipe(
         Effect.tap((exit) =>
-          Cause.isFailure(exit)
+          Exit.isFailure(exit)
             ? Effect.sync(() => logger.warn(`Signal gateway fiber ended: ${String(exit)}`))
             : Effect.void,
         ),
