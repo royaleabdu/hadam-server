@@ -87,8 +87,21 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | F-009 | Desktop connect_timeout_auth (sukses setelah beberapa coba) | host tunggu 4 channel (rpc/events/files/desktop) sebelum "connected"; auth cuma butuh rpc+events | emit "connected" saat rpc+events open (once-guard) | resolved | webrtc | src/headless/node-team-webrtc-bridge.ts | 1x (2026-12-05) |
 | F-010 | Browser headless (opsi B) -32603 lalu snapshot kosong | tool browser OpenBot dibacking stub; lalu accessibility snapshot kosong; page.evaluate(COLLECT_SCRIPT) string undefined | HeadlessBrowserHost (Playwright/Chromium) + snapshot DOM async (text via body.innerText, elements via COLLECT_ELEMENTS_SCRIPT) + surface TeamApiBrowser | resolved (F1/F2) | browser | src/headless/headless-browser-host.ts | 1x (2026-12-05) |
 | F-011 | Skills/Files "server too old" + install marketplace gagal | TeamApiServer headless tanpa opsi skills/admin.skills/marketplaceAgents/agentTemplates/storage/libraryFolders/agentTasks → kapabilitas false | buildHeadlessAdminServices (skills+marketplace+templates+storage+libraryFolders) di-wire; e2e loopback buktikan kapabilitas true | resolved (S1/S2/S3) | team-api | src/headless/headless-admin-services.ts | 1x (2026-12-07) |
+| F-012 | Files "could not load files" (client 0.85) | stub `storage.usage` mengembalikan bentuk salah (`{totalBytes,fileCount,...}`) tanpa `scope/agentId/conversationId/scannedAt/truncated/breakdown/agents/conversations` → `decodeStorageUsage` client throw | stub `usage(input)` echo `scope/agentId/conversationId` + array kosong + `scannedAt` ISO; e2e decode `STORAGE_USAGE_OK true` | resolved | storage | src/headless/headless-admin-services.ts | 1x (2026-12-07) |
 
 ## 5. Catatan sesi
+
+### 2026-12-07 - sesi (3)
+- Commit: (fix #2) storage.usage headless dikembalikan bentuk StorageUsage SAH.
+- Tujuan user: "lakukan yang terbaik" → fokus #2/#3.
+- Diagnosa #2: `loadAgentStorage` (mobile 0.85) → POST storage/usage → `decodeStorageUsage` client.
+  Stub headless mengembalikan `{totalBytes,fileCount,files,mailboxBytes,libraryBytes}` (bentuk salah) →
+  decode throw → "could not load files". Fix: echo scope/agentId/conversationId + array kosong + scannedAt.
+- Diagnosa #3: pesan "server offline ATAU too old" = `!online(server) || !capability`. Kapabilitas
+  agent-install-v1 TERBUKTI diiklankan (e2e, encoding V10 string-based/frozen → sampai ke client 0.85).
+  → #3 kemungkinan server tampak OFFLINE (koneksi putus / F-008 / tak ada TURN), BUKAN kapabilitas.
+- Terverifikasi lokal: `STORAGE_USAGE_OK true`, `SKILLS_MARKETPLACE_OK`, exit 0.
+- Sisa: #3 butuh log server saat reproduksi (cek online/offline); cherry-pick stabilitas (C3 reconnect) paralel.
 
 ### 2026-12-07 - sesi (2)
 - Commit: de56640 (HADAM_VERSION=0.85.0 eksperimen + design cherry-pick).

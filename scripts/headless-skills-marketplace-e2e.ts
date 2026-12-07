@@ -13,6 +13,7 @@ import { TeamApiServer } from "../src/main/team-api-server";
 import { createHeadlessCentralAuthManager } from "../src/headless/account-access";
 import { buildHeadlessAdminServices } from "../src/headless/headless-admin-services";
 import { buildHeadlessWorkflows } from "../src/headless/headless-workflow-services";
+import { decodeStorageUsage } from "@openbot/contracts/ipc";
 
 function makeStub(): unknown {
   const fn = (): unknown => makeStub();
@@ -55,6 +56,20 @@ async function main(): Promise<void> {
   const wfList = await Effect.runPromise(workflows.list());
   console.log(`WORKFLOWS_LIST ${Array.isArray(wfList) ? wfList.length : "non-array"}`);
 
+  // S3 Files: usage headless harus lolos decodeStorageUsage (yang dipakai client 0.85).
+  // Sebelum fix, stub mengembalikan bentuk salah -> client "could not load files".
+  const usageRaw = await Effect.runPromise(
+    (admin.storage as { usage: (input: unknown) => Effect.Effect<unknown> }).usage({ scope: "agent", agentId: "bot1" }),
+  );
+  let storageUsageOk = false;
+  try {
+    const decoded = decodeStorageUsage(usageRaw);
+    storageUsageOk = decoded.scope === "agent" && decoded.agentId === "bot1" && Array.isArray(decoded.files);
+  } catch (error) {
+    console.log(`STORAGE_USAGE_DECODE_FAIL ${error instanceof Error ? error.message : String(error)}`);
+  }
+  console.log(`STORAGE_USAGE_OK ${storageUsageOk}`);
+
   const api = new TeamApiServer({
     store: teamStore,
     agents: agents as never,
@@ -90,7 +105,12 @@ async function main(): Promise<void> {
   await Effect.runPromise(api.stop());
   await Effect.runPromise(workflows.close());
   const ok =
-    compat9.status === 200 && compat10.status === 200 && checks.every(([, v]) => v) && Array.isArray(library) && Array.isArray(wfList);
+    compat9.status === 200 &&
+    compat10.status === 200 &&
+    checks.every(([, v]) => v) &&
+    Array.isArray(library) &&
+    Array.isArray(wfList) &&
+    storageUsageOk;
   console.log(ok ? "SKILLS_MARKETPLACE_OK" : "SKILLS_MARKETPLACE_UNEXPECTED");
   process.exit(ok ? 0 : 1);
 }

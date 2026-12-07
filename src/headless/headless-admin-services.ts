@@ -65,9 +65,24 @@ export async function buildHeadlessAdminServices(options: {
     centralAuth as never,
   );
 
-  // S3 Files: storage minimal (usage kosong) + library folders nyata (file di /data).
+  // S3 Files: storage usage yang SAH (scope/agentId/conversationId sesuai permintaan) + library
+  // folders nyata. Bentuk StorageUsage harus valid agar decodeStorageUsage di client tak throw
+  // ("could not load files"). Data file kosong: headless tak menyimpan file pengguna.
   const storage = {
-    usage: () => Effect.succeed({ totalBytes: 0, fileCount: 0, files: [], mailboxBytes: 0, libraryBytes: 0 }),
+    usage: (input: { scope: string; agentId?: string; conversationId?: string; channelId?: string }) =>
+      Effect.succeed({
+        scope: input.scope,
+        agentId: input.agentId ?? null,
+        conversationId: input.conversationId ?? null,
+        ...(input.channelId ? { channelId: input.channelId } : {}),
+        scannedAt: new Date().toISOString(),
+        freeBytes: null,
+        breakdown: [],
+        agents: [],
+        conversations: [],
+        files: [],
+        truncated: false,
+      }),
     deleteFile: () => Effect.succeed(undefined),
     clear: () => Effect.succeed(undefined),
     disk: () => Effect.succeed({ totalBytes: 0, freeBytes: 0, usedBytes: 0 }),
