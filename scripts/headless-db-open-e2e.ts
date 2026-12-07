@@ -1,8 +1,9 @@
 import { Effect } from "effect";
 import { DatabaseCore } from "../src/backend/database/database-core";
+import { e2eDataDir } from "./e2e-data-dir";
 
 async function main(): Promise<void> {
-  const userDataPath = process.env.HADAM_DATA_DIR?.trim() || "/data";
+  const userDataPath = await e2eDataDir("hadam-db-open-");
   const core = new DatabaseCore({ userDataPath, checkIntegrity: null });
   await Effect.runPromise(core.initialize());
   const row = core.connection.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type='table'").get() as { n: number };

@@ -7,6 +7,7 @@ import { AgentService } from "../src/backend/agent-service";
 import { TeamStore, TEAM_STORE_FILE } from "../src/main/team-store";
 import { TeamApiServer } from "../src/main/team-api-server";
 import { randomBytes } from "node:crypto";
+import { e2eDataDir } from "./e2e-data-dir";
 
 function makeStub(): unknown {
   const fn = (): unknown => makeStub();
@@ -19,7 +20,7 @@ async function get(port: number, path: string, headers: Record<string, string> =
 }
 
 async function main(): Promise<void> {
-  const userDataPath = process.env.HADAM_DATA_DIR?.trim() || "/data";
+  const userDataPath = await e2eDataDir("hadam-team-api-");
   const database = new OpenBotDatabase(userDataPath, null);
   const store = new AgentStore(userDataPath, join(userDataPath, "OpenBot"), database);
   await Effect.runPromise(store.initialize());

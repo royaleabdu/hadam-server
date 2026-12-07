@@ -13,6 +13,7 @@ import { NodeTeamWebRtcBridge } from "../src/headless/node-team-webrtc-bridge";
 import { createHeadlessCentralAuthManager } from "../src/headless/account-access";
 import { RemoteWorkflowError } from "../src/main/remote-service-effects";
 import { isFinalClientError } from "../src/main/central-auth-manager";
+import { e2eDataDir } from "./e2e-data-dir";
 
 const VERSION = process.env.HADAM_VERSION?.trim() || "0.0.0";
 
@@ -24,7 +25,7 @@ function makeStub(): unknown {
 const toWorkflowError = (cause: unknown): RemoteWorkflowError => new RemoteWorkflowError({ cause });
 
 async function main(): Promise<void> {
-  const dataDir = process.env.HADAM_DATA_DIR?.trim() || "/data";
+  const dataDir = await e2eDataDir("hadam-host-");
 
   const database = new OpenBotDatabase(dataDir, null);
   const store = new AgentStore(dataDir, join(dataDir, "OpenBot"), database);

@@ -3,9 +3,10 @@ import { randomBytes } from "node:crypto";
 import { Effect } from "effect";
 import { TeamStore, TEAM_STORE_FILE } from "../src/main/team-store";
 import { createHeadlessCentralAuthManager } from "../src/headless/account-access";
+import { e2eDataDir } from "./e2e-data-dir";
 
 async function main(): Promise<void> {
-  const dataDir = process.env.HADAM_DATA_DIR?.trim() || "/data";
+  const dataDir = await e2eDataDir("hadam-publish-credential-");
   const store = new TeamStore(join(dataDir, TEAM_STORE_FILE));
   await Effect.runPromise(store.initialize());
 

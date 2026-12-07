@@ -3,9 +3,10 @@ import { Effect } from "effect";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { AgentStore } from "../src/backend/agent-store";
 import { MailboxStore } from "../src/backend/mailbox-store";
+import { e2eDataDir } from "./e2e-data-dir";
 
 async function main(): Promise<void> {
-  const userDataPath = process.env.HADAM_DATA_DIR?.trim() || "/data";
+  const userDataPath = await e2eDataDir("hadam-mailbox-");
   const database = new OpenBotDatabase(userDataPath, null);
   const store = new AgentStore(userDataPath, join(userDataPath, "OpenBot"), database);
   await Effect.runPromise(store.initialize());

@@ -8,6 +8,7 @@ import { NodeTeamWebRtcBridge } from "../src/headless/node-team-webrtc-bridge";
 import { TeamWebRtcHostGateway } from "../src/main/team-webrtc-host-gateway";
 import { RemoteWorkflowError } from "../src/main/remote-service-effects";
 import { isFinalClientError } from "../src/main/central-auth-manager";
+import { e2eDataDir } from "./e2e-data-dir";
 
 const VERSION = process.env.HADAM_VERSION?.trim() || "0.0.0";
 const APP_VERSION = VERSION;
@@ -37,7 +38,7 @@ function toWorkflowError(cause: unknown): RemoteWorkflowError {
 }
 
 async function main(): Promise<void> {
-  const dataDir = process.env.HADAM_DATA_DIR?.trim() || "/data";
+  const dataDir = await e2eDataDir("hadam-publish-");
   const store = new TeamStore(join(dataDir, TEAM_STORE_FILE));
   await Effect.runPromise(store.initialize());
   if (!store.configured) {

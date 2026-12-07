@@ -1,9 +1,10 @@
 import { join } from "node:path";
 import { Effect } from "effect";
 import { ProviderRuntimeManager, providerRuntimeRoot } from "../src/main/provider-runtime-manager";
+import { e2eDataDir } from "./e2e-data-dir";
 
 async function main(): Promise<void> {
-  const dataDir = process.env.HADAM_DATA_DIR?.trim() || "/data";
+  const dataDir = await e2eDataDir("hadam-provider-runtimes-");
   const root = providerRuntimeRoot({ appData: dataDir, userDataOverride: "" });
   const runtimes = new ProviderRuntimeManager({
     root,

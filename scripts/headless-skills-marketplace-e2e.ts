@@ -16,6 +16,7 @@ import { buildHeadlessWorkflows } from "../src/headless/headless-workflow-servic
 import { decodeStorageUsage } from "@openbot/contracts/ipc";
 import { STORAGE_USER_FILES_CODECS, STORAGE_USER_FILES_ROUTES } from "@openbot/contracts/team-protocol/storage-user-files-v1";
 import { STORAGE_DISK_CODECS, STORAGE_DISK_ROUTES } from "@openbot/contracts/team-protocol/storage-disk-v1";
+import { e2eDataDir } from "./e2e-data-dir";
 
 function makeStub(): unknown {
   const fn = (): unknown => makeStub();
@@ -32,7 +33,7 @@ async function get(port: number, path: string, headers: Record<string, string> =
 }
 
 async function main(): Promise<void> {
-  const dir = process.env.HADAM_DATA_DIR?.trim() || "/data";
+  const dir = await e2eDataDir("hadam-skills-marketplace-");
   const database = new OpenBotDatabase(dir, undefined);
   const store = new AgentStore(dir, join(dir, "OpenBot"), database);
   await Effect.runPromise(store.initialize());
@@ -107,6 +108,8 @@ async function main(): Promise<void> {
     rejectOutOfRange({ limit: 0 }) &&
     rejectOutOfRange({ limit: 501 });
   console.log(`AGENT_LIMIT_OK ${agentLimitOk} default=${limitBefore.defaultLimit} after=${limitAfter}`);
+  // M-12: pulihkan limit awal agar e2e tak meninggalkan preferensi persisten (500).
+  await Effect.runPromise(admin.agentLimit.set({ limit: limitBefore.limit }));
 
   const api = new TeamApiServer({
     store: teamStore,
