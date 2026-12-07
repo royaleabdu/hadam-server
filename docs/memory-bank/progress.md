@@ -162,3 +162,11 @@ gates:
 - Bukti NAS: `Host is online on Signal` stabil (tanpa crash `TypeError`); `HEADLESS_STORAGE_REAL_OK` (workspace 8192 B); `HEADLESS_BROWSER_PASSWORD_MASK_OK` (`ELEMENTS 4`, `PASSWORD_LEAKED false`, `TEXT_VALUE_VISIBLE true`)
 - Keputusan: `HADAM_AUTO_APPROVE` default ON dipertahankan; storage nyata memakai service upstream (bukan stub) di `server-main`, stub valid lama tetap fallback bila `storageSources` tidak diberikan (e2e lama)
 - Sisa audit: H-02 `run_script` gate, H-03 BrowserContext per-agent + L-05 owner check, M-03 backpressure, M-04 rotasi provider, M-08 Docker hardening, M-09 shutdown/DB supervisor, M-11 harness vitest, L-02 parse model, L-06 tsbuildinfo
+
+## Workflow channelsUnsupported — 2026-12-07
+- Status: tervalidasi (lokal + NAS Synology)
+- Akar: log *"Channel chats are not supported by this connection."* (`error.team.channelsUnsupported`, HTTP 400 dari `route-channels.ts`) muncul saat membuka Workflow karena `TeamApiServer` headless dibangun tanpa opsi `channels`; kapabilitas `channel-chats-v1` tidak diiklankan dan `GET /v1/channels` ditolak. Cacat kedua: engine workflow headless tidak memasang `channelPost`, sehingga node output `chat-channel` selalu gagal. Desktop memasang keduanya — headless kini menyamai (F-015).
+- Yang diubah: `server-main.ts` meneruskan `channels: agents.channels`; `headless-workflow-services.ts` memasang `channelPost: (input) => agents.channels.postNote(input)`; e2e baru `scripts/headless-workflow-channels-e2e.ts`
+- Bukti lokal: `HEADLESS_WORKFLOW_CHANNELS_OK` (cap `channel-chats-v1` + `workflows-channels-v1` true, list 200 berisi channel seed, output step `done`, 1 catatan coordinator terposting); regresi `SKILLS_MARKETPLACE_OK`, `HEADLESS_SKILL_TOOLS_OK`
+- Bukti NAS: `HEADLESS_WORKFLOW_CHANNELS_OK` (jalankan e2e di container dengan `env -u HADAM_DATA_DIR` — guard M-12 menolak direktori produksi `/data` sebagaimana mestinya)
+- Sisa: konfirmasi visual user di APK/desktop; bila APK memakai cache kapabilitas lama, hapus lalu pair ulang server di aplikasi

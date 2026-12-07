@@ -27,7 +27,7 @@ trigger) lewat Workflow. Tanpa ini, salah satu fungsi inti hilang.
 - **Media generation** (image/video: Sunra/Higgsfield/OpenBot media) — butuh akun/kredensial; di headless
   kembalikan "unavailable" secara bersih (dependency `generateMedia`/`mediaCatalog` = opsional).
 - **Trigger channel** (Discord/Telegram/Slack mention) — butuh koneksi messaging; pakai stub yang
-  menolak dengan rapi (dependency `channelPost`/`discordSend`/`telegramSend`/`slackSend` = opsional).
+  menolak dengan rapi (dependency `discordSend`/`telegramSend`/`slackSend` = opsional). **Koreksi 2026-12-07:** output ke channel chat OpenBot (`chat-channel`) **nyata** — `channelPost` dipasang ke `agents.channels.postNote` dan opsi `channels` diteruskan ke `TeamApiServer` (F-015); yang tetap stub hanya trigger/post messaging eksternal.
 - **GitHub triggers** (`github`/`githubApi`/`watchGitHub`) — stub minimal (dependency opsional).
 - **Live browser/media preview** — di luar scope (lihat design browser headless terpisah).
 
@@ -51,7 +51,7 @@ trigger) lewat Workflow. Tanpa ini, salah satu fungsi inti hilang.
 ### 5.1 Titik perubahan
 | File | Perubahan |
 |---|---|
-| `src/headless/server-main.ts` | Bangun `WorkflowStore` + `WorkflowRunStore` + `createWorkflows(...)`; teruskan `workflows` ke `TeamApiServer`. |
+| `src/headless/server-main.ts` | Bangun `WorkflowStore` + `WorkflowRunStore` + `createWorkflows(...)`; teruskan `workflows` **dan `channels: agents.channels`** ke `TeamApiServer` (2026-12-07, F-015). |
 | `src/headless/workflow-deps.ts` (baru) | Rakit `WorkflowsDependencies` headless: map dependency ke AgentService/mailbox; stub aman untuk media/channel/github. |
 | `docker/compose.yaml` | (opsional) `HADAM_WORKFLOWS` default on; tak wajib. |
 
@@ -70,7 +70,8 @@ trigger) lewat Workflow. Tanpa ini, salah satu fungsi inti hilang.
 | `generateText`, `chooseTextModel` | `agents.generateWorkflowText/chooseWorkflowModel` |
 | `generateMedia`, `media*`, `sizePicture`, `keepPicture` | stub "unavailable" (non-fatal) |
 | `notify`, `changed`, `rearm`, `runEnded` | `agents.notifyWorkflowsChanged/notifyWorkflowRunEnded/armRoutines` |
-| `connectionOn`, `post`, `channelPost`, `*Send` | stub aman (`connectionOn → false`, `post → failure`) |
+| `connectionOn`, `post`, `*Send` | stub aman (`connectionOn → false`, `post → failure`) |
+| `channelPost` | **nyata** sejak 2026-12-07: `(input) => agents.channels.postNote(input)` — node output `chat-channel` memposting catatan sungguhan (F-015) |
 | `github`, `githubApp`, `watchGitHub`, `githubApi` | `WorkflowGitHubStore` + stub |
 | `timezone` | default (mis. `UTC`) via env `HADAM_TIMEZONE` |
 
@@ -82,7 +83,7 @@ trigger) lewat Workflow. Tanpa ini, salah satu fungsi inti hilang.
 | Kondisi | Perilaku |
 |---|---|
 | Media generation dipanggil | balasan bersih "media unavailable", bukan crash. |
-| Trigger channel dipanggil | ditolak rapi (tak ada koneksi). |
+| Trigger channel eksternal (Discord/Telegram/Slack) dipanggil | ditolak rapi (tak ada koneksi). Output ke channel chat OpenBot (`chat-channel`) **berjalan nyata** sejak 2026-12-07 (F-015). |
 | `createWorkflows` gagal init | log + server tetap start tanpa workflow (fail-soft) **atau** exit—putuskan di implementasi. |
 | Shutdown | `workflows.close()` dipanggil sekali, urutan eksplisit. |
 
@@ -111,3 +112,8 @@ trigger) lewat Workflow. Tanpa ini, salah satu fungsi inti hilang.
 - Fail-soft vs fail-fast bila `createWorkflows` gagal init (default: fail-soft + log).
 - Timezone default headless (`UTC` vs env `HADAM_TIMEZONE`).
 - Apakah `github`/`files` export perlu diaktifkan nanti (kini stub).
+
+## 12. Koreksi 2026-12-07 — channel workflow hidup (F-015)
+- Gejala: membuka Workflow di APK/desktop memunculkan log *"Channel chats are not supported by this connection."* (`error.team.channelsUnsupported`, HTTP 400).
+- Akar: dua wiring hilang di headless — opsi `channels` tak diteruskan ke `TeamApiServer`, dan dependency `channelPost` tak dipasang ke engine workflow. Desktop memasang keduanya; headless kini menyamai.
+- Bukti: `scripts/headless-workflow-channels-e2e.ts` → `HEADLESS_WORKFLOW_CHANNELS_OK` (lokal + NAS). Di container produksi jalankan dengan `env -u HADAM_DATA_DIR` (guard M-12).

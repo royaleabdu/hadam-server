@@ -36,14 +36,15 @@
 
 | Path | Peran aktual |
 |---|---|
-| `src/headless/server-main.ts` | entry produksi (headless, tanpa Electron); publishLoop, shutdown browser+workflows |
+| `src/headless/server-main.ts` | entry produksi (headless, tanpa Electron); publishLoop, shutdown browser+workflows; teruskan `channels: agents.channels` ke `TeamApiServer` |
 | `src/headless/headless-admin-services.ts` | skills/marketplace/templates/storage nyata (`StorageUsageService` bila `storageSources` diberikan; stub valid sbg fallback)/libraryFolders + agentLimit; `localSkillTools` |
-| `src/headless/headless-workflow-services.ts` | workflow handle (delivery/filePath nyata; turnAnswer/post stub eksplisit) |
+| `src/headless/headless-workflow-services.ts` | workflow handle (delivery/filePath nyata; `channelPost` → `agents.channels.postNote`; turnAnswer/post stub eksplisit) |
 | `src/headless/headless-browser-host.ts` | Playwright/Chromium headless; satu BrowserContext bersama; snapshot via satu `page.evaluate` DOM terstruktur (masking password di halaman) |
 | `src/headless/node-team-webrtc-bridge.ts` | host WebRTC Node (libdatachannel+ws); ICE grace 8s; `connected` saat rpc+events open; Signal error = event `error` resmi; `getIceServers` dari Signal |
 | `src/backend/storage-usage.ts` | scanner/service storage upstream (dipakai headless bila `storageSources` diberikan) |
 | `src/backend/workflow-folders-store.ts` | store folder workflow (dipakai storage nyata untuk kepemilikan file workflow) |
-| `scripts/e2e-data-dir.ts` | guard direktori e2e: temp dir baru default, tolak `/data` produksi (M-12) |
+| `scripts/e2e-data-dir.ts` | guard direktori e2e: temp dir baru default, tolak `/data` produksi (M-12) — di container produksi jalankan e2e dengan `env -u HADAM_DATA_DIR` |
+| `scripts/headless-workflow-channels-e2e.ts` | regresi channel workflow headless: cap `channel-chats-v1`/`workflows-channels-v1`, `GET /v1/channels` 200, node output `chat-channel` memposting catatan |
 | `src/headless/node-team-webrtc-bridge.ts` | host WebRTC Node (libdatachannel+ws); ICE grace 8s; `connected` saat rpc+events open |
 | `src/headless/electron-runtime-stub.ts` | Proxy Electron universal (lihat audit H-04 — risiko dipertahankan sadar, dicatat di triase) |
 | `src/headless/control-server.ts` | control socket Unix `0600` (+TCP dev loopback); route status/login/logout saja |
