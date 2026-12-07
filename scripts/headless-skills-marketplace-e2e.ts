@@ -88,6 +88,26 @@ async function main(): Promise<void> {
   }
   console.log(`STORAGE_DISK_ENCODE_OK ${diskEncodeOk}`);
 
+  // C6: host agent limit (1–500). get() harus valid; set(500) ok; set(0/501) ditolak parser.
+  const { parseHostAgentLimitInput, isHostAgentLimit } = await import("@openbot/contracts/ipc");
+  const limitBefore = admin.agentLimit.get();
+  await Effect.runPromise(admin.agentLimit.set({ limit: 500 }));
+  const limitAfter = admin.agentLimit.get().limit;
+  const rejectOutOfRange = (value: unknown): boolean => {
+    try {
+      parseHostAgentLimitInput(value);
+      return false;
+    } catch {
+      return true;
+    }
+  };
+  const agentLimitOk =
+    isHostAgentLimit(limitBefore.defaultLimit) &&
+    limitAfter === 500 &&
+    rejectOutOfRange({ limit: 0 }) &&
+    rejectOutOfRange({ limit: 501 });
+  console.log(`AGENT_LIMIT_OK ${agentLimitOk} default=${limitBefore.defaultLimit} after=${limitAfter}`);
+
   const api = new TeamApiServer({
     store: teamStore,
     agents: agents as never,
@@ -117,6 +137,7 @@ async function main(): Promise<void> {
     ["library-folders-v1", compat9.body.includes("library-folders-v1") || compat10.body.includes("library-folders-v1")],
     ["agent-thread-files-v1", compat9.body.includes("agent-thread-files-v1") || compat10.body.includes("agent-thread-files-v1")],
     ["workflows-v1", compat9.body.includes("workflows-v1") || compat10.body.includes("workflows-v1")],
+    ["host-agent-limit-v1", compat9.body.includes("host-agent-limit-v1") || compat10.body.includes("host-agent-limit-v1")],
   ];
   for (const [name, ok] of checks) console.log(`CAP ${name} ${ok}`);
 
@@ -129,7 +150,8 @@ async function main(): Promise<void> {
     Array.isArray(library) &&
     Array.isArray(wfList) &&
     storageUsageOk &&
-    diskEncodeOk;
+    diskEncodeOk &&
+    agentLimitOk;
   console.log(ok ? "SKILLS_MARKETPLACE_OK" : "SKILLS_MARKETPLACE_UNEXPECTED");
   process.exit(ok ? 0 : 1);
 }

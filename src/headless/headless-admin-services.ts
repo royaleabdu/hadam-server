@@ -12,6 +12,11 @@ import { AgentMarketplaceService } from "../main/agent-marketplace-service";
 import { AgentTemplateService } from "../main/agent-template-service";
 import { LibraryFoldersService } from "../main/library-folders-service";
 import { LibraryFoldersStore } from "../backend/library-folders-store";
+import {
+  type HostAgentLimitSetting,
+  HostAgentLimitPreferenceStore,
+  hostAgentLimitSetting,
+} from "../main/host-agent-limit-preference-store";
 import type { AgentService } from "../backend/agent-service";
 
 export interface HeadlessAdminServices {
@@ -21,10 +26,13 @@ export interface HeadlessAdminServices {
   /** S3 Files: storage (usage kosong) + library folders nyata. */
   storage: unknown;
   libraryFolders: LibraryFoldersService;
+  /** C6: batasi jumlah agent (1–500, default 100). */
+  agentLimit: HostAgentLimitSetting;
   admin: {
     skills: SkillMarketplaceService;
     marketplaceAgents: AgentMarketplaceService;
     agentTemplates: AgentTemplateService;
+    agentLimit: HostAgentLimitSetting;
   };
 }
 
@@ -98,12 +106,20 @@ export async function buildHeadlessAdminServices(options: {
     agents: () => listAgents().map((agent) => ({ id: agent.id })),
   });
 
+  // C6: host agent limit (1–500) — aktifkan kapabilitas agent-limit-v1.
+  const hostAgentLimitPreference = new HostAgentLimitPreferenceStore(
+    join(dataDir, "openbot-host-agent-limit-v1.json"),
+  );
+  await Effect.runPromise(hostAgentLimitPreference.load());
+  const agentLimit = hostAgentLimitSetting(hostAgentLimitPreference, () => listAgents().length);
+
   return {
     skills,
     marketplaceAgents,
     agentTemplates,
     storage,
     libraryFolders,
-    admin: { skills, marketplaceAgents, agentTemplates },
+    agentLimit,
+    admin: { skills, marketplaceAgents, agentTemplates, agentLimit },
   };
 }
