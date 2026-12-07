@@ -208,77 +208,60 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
   }
 
   async #collectElements(tab: HeadlessTab): Promise<any[]> {
-    // Ambil elemen via API locator Playwright (andal), bukan page.evaluate string.
+    // Ambil elemen via SATU page.evaluate terstruktur (DOM API asli).
+    //
+    // Perbaikan: versi locator (.boundingBox/.getAttribute/.inputValue/...)
+    // mengasumsikan method locator Playwright yang TIDAK ADA di build container
+    // (playwright 1.49.1): `el.setAttribute(...)` throw sinkron sebelum `.catch()`
+    // sempat menempel, sehingga SETIAP elemen terbuang di catch per-elemen dan
+    // snapshot selalu 0 elemen (teks tetap terbaca). evaluate terstruktur
+    // memakai API DOM yang nyata di halaman; masking password dilakukan di sini.
     const SELECTOR =
       'a,button,input,textarea,select,summary,[role="button"],[role="link"],[role="textbox"],' +
       '[role="checkbox"],[role="radio"],[role="menuitem"],[role="option"],[role="tab"],[tabindex],' +
       "h1,h2,h3,h4,h5,h6";
-    const elements: any[] = [];
     try {
-      const locator = tab.page.locator(SELECTOR);
-      const rawCount = await locator.count();
-      const count = Math.min(rawCount, 150);
-      if (process.env.HADAM_BROWSER_DEBUG === "true")
-        console.error(`[browser-debug] selector count=${rawCount} (capped ${count})`);
-      for (let i = 0; i < count; i += 1) {
-        try {
-          const el = locator.nth(i);
-          let box: any = null;
-          try {
-            box = await el.boundingBox();
-          } catch {
-            box = null;
-          }
-          const ref = `e${elements.length + 1}`;
-          await el.setAttribute("data-hadam-ref", ref).catch(() => undefined);
-          const roleAttr = await el.getAttribute("role").catch(() => null);
-          const role = roleAttr || "node";
-          let name =
-            (await el.getAttribute("aria-label").catch(() => null)) ||
-            (await el.getAttribute("placeholder").catch(() => null)) ||
-            "";
-          if (!name) name = ((await el.textContent().catch(() => "")) || "").trim().slice(0, 300);
-          let value: string | null = null;
-          // M-14: jangan pernah kirim nilai input password ke snapshot/model.
-          // (inputValue pada input type=password mengembalikan teks asli.)
-          const inputType = (await el.getAttribute("type").catch(() => null))?.toLowerCase() ?? null;
-          if (inputType !== "password") {
-            try {
-              value = await el.inputValue();
-            } catch {
-              value = null;
+      const collected = (await tab.page.evaluate(
+        `(() => {
+          const selector = ${JSON.stringify(SELECTOR)};
+          const nodes = Array.from(document.querySelectorAll(selector)).slice(0, 150);
+          return nodes.map((el, index) => {
+            const ref = "e" + (index + 1);
+            try { el.setAttribute("data-hadam-ref", ref); } catch {}
+            const role = el.getAttribute("role") || "node";
+            let name = el.getAttribute("aria-label") || el.getAttribute("placeholder") || "";
+            if (!name) name = (el.textContent || "").trim().slice(0, 300);
+            // M-14: JANGAN PERNAH kirim nilai input bertipe password ke snapshot/model.
+            const type = (el.getAttribute("type") || "").toLowerCase();
+            let value = null;
+            if (type !== "password") {
+              try { value = typeof el.value === "string" ? el.value : null; } catch { value = null; }
             }
-          }
-          const disabled = (await el.getAttribute("disabled").catch(() => null)) !== null;
-          const checked = (await el.getAttribute("checked").catch(() => null)) !== null;
-          const states: string[] = [];
-          if (disabled) states.push("disabled");
-          if (checked) states.push("checked");
-          elements.push({
-            ref,
-            role,
-            name: name.slice(0, 300),
-            description: "",
-            tag: "node",
-            value,
-            states,
-            disabled,
-            bounds: box
-              ? { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) }
-              : null,
-            frame: null,
+            const disabled = el.hasAttribute("disabled");
+            const checked = el.hasAttribute("checked");
+            const states = [];
+            if (disabled) states.push("disabled");
+            if (checked) states.push("checked");
+            let bounds = null;
+            try {
+              const rect = el.getBoundingClientRect();
+              if (rect && (rect.width > 0 || rect.height > 0)) {
+                bounds = { x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width), height: Math.round(rect.height) };
+              }
+            } catch {}
+            return { ref, role, name: (name || "").slice(0, 300), description: "", tag: "node", value, states, disabled, bounds, frame: null };
           });
-        } catch (error) {
-          if (process.env.HADAM_BROWSER_DEBUG === "true")
-            console.error(`[browser-debug] element ${i} failed: ${error instanceof Error ? error.message : String(error)}`);
-        }
-      }
+        })()`,
+      )) as any[];
+      const elements = Array.isArray(collected) ? collected : [];
       if (process.env.HADAM_BROWSER_DEBUG === "true")
         console.error(`[browser-debug] collected elements=${elements.length}`);
-    } catch {
-      // elements best-effort
+      return elements;
+    } catch (error) {
+      if (process.env.HADAM_BROWSER_DEBUG === "true")
+        console.error(`[browser-debug] collectElements failed: ${error instanceof Error ? error.message : String(error)}`);
+      return [];
     }
-    return elements;
   }
 
   async #buildSnapshot(tab: HeadlessTab): Promise<BrowserSnapshot> {
