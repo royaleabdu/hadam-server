@@ -34,6 +34,37 @@ const logger = createOpenBotLogger("server-main");
 const VERSION = process.env.HADAM_VERSION?.trim() || "0.0.0";
 const CONTROL_SOCKET_FILE = "control.sock";
 const RECONNECT_DELAY_MS = 5_000;
+// M-01: batas tunggu Signal ready; tanpa ini publishLoop bisa menggantung selamanya
+// bila gateway.start gagal sebelum signalReady/signalClosed.
+const SIGNAL_READY_TIMEOUT_MS = 30_000;
+
+// M-01: tunggu event Signal berikutnya dengan `once` + race + timeout + cleanup.
+// Mengembalikan event yang menang ("signalReady" | "signalClosed" | "error" |
+// "timeout"); listener selalu dilepas di finally agar tak menumpuk tiap iterasi.
+function waitForSignal(
+  bridge: NodeTeamWebRtcBridge,
+  timeoutMs: number,
+): Promise<"signalReady" | "signalClosed" | "error" | "timeout"> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (outcome: "signalReady" | "signalClosed" | "error" | "timeout") => {
+      if (settled) return;
+      settled = true;
+      if (timer !== null) clearTimeout(timer);
+      bridge.removeListener("signalReady", onReady);
+      bridge.removeListener("signalClosed", onClosed);
+      bridge.removeListener("error", onError);
+      resolve(outcome);
+    };
+    const onReady = () => finish("signalReady");
+    const onClosed = () => finish("signalClosed");
+    const onError = () => finish("error");
+    const timer = Number.isFinite(timeoutMs) ? setTimeout(() => finish("timeout"), timeoutMs) : null;
+    bridge.once("signalReady", onReady);
+    bridge.once("signalClosed", onClosed);
+    bridge.once("error", onError);
+  });
+}
 
 // Generic auto-stub: every property/call yields another stub. Used where the
 // consumer only needs the dependency to exist and never inspects return values
@@ -304,12 +335,20 @@ async function publishLoop(stack: Stack): Promise<void> {
       await new Promise((resolve) => setTimeout(resolve, RECONNECT_DELAY_MS));
       continue;
     }
-    const ready = new Promise<void>((resolve) => bridge.on("signalReady", () => resolve()));
-    Effect.runFork(gateway.start({ hostId: stack.identity.serverId, signalUrl: bootstrap.signalUrl, ticket: bootstrap.ticket, localApiPort: stack.localApiPort }));
-    await ready;
-    logger.info("Host is online on Signal.");
-    await new Promise((resolve) => bridge.on("signalClosed", () => resolve()));
-    logger.warn("Signal closed. Reconnecting.");
+    // M-01: fiber gateway.start kini teramati; kegagalannya tak lagi senyap.
+    const fiber = Effect.runFork(
+      gateway.start({ hostId: stack.identity.serverId, signalUrl: bootstrap.signalUrl, ticket: bootstrap.ticket, localApiPort: stack.localApiPort }),
+    );
+    void Effect.runPromise(Effect.catchCause(fiber.await()).pipe(Effect.tapCause((cause) => Effect.sync(() => logger.warn(`Signal gateway fiber ended: ${String(cause)}`)))));
+    const outcome = await waitForSignal(bridge, SIGNAL_READY_TIMEOUT_MS);
+    if (outcome === "signalReady") {
+      logger.info("Host is online on Signal.");
+      // Tunggu Signal tutup (atau error/timeout defensif), lalu reconnect.
+      await waitForSignal(bridge, Number.POSITIVE_INFINITY);
+      logger.warn("Signal closed. Reconnecting.");
+    } else {
+      logger.warn(`Signal did not become ready (${outcome}). Reconnecting.`);
+    }
     await Effect.runPromise(gateway.stop().pipe(Effect.ignore));
     await new Promise((resolve) => setTimeout(resolve, RECONNECT_DELAY_MS));
   }

@@ -201,8 +201,10 @@ export class NodeTeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
   }).bind(this);
 
   getIceServers(peerId: string): IceServer[] {
-    const client = this.#hosts.get(peerId)?.clients.get(peerId);
-    return structuredClone(client ? [] : []);
+    // M-02: kembalikan ICE servers dari Signal (state.iceServers), bukan selalu [].
+    // PeerConnection memang sudah memakai daftar ini; API ini untuk konsumen desktop-style.
+    const state = this.#hosts.get(peerId);
+    return state ? structuredClone(state.iceServers) : [];
   }
 
   readonly stop = Effect.fn("NodeTeamWebRtcBridge.stop")(function* (this: NodeTeamWebRtcBridge) {
@@ -285,7 +287,9 @@ export class NodeTeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
       return;
     }
     if (message.type === "error") {
-      this.emit("peerError", state.id, message.code, message.message);
+      // M-02: event resmi bridge adalah "error"; "peerError" tak didengar gateway
+      // sehingga error Signal tertelan senyap.
+      this.emit("error", state.id, message.code, message.message);
       return;
     }
     if (message.type === "peer-ready" && ![...state.clients.values()].some((peer) => peer.connectionId === message.connectionId)) {
