@@ -85,8 +85,8 @@ export async function buildHeadlessAdminServices(options: {
       }),
     deleteFile: () => Effect.succeed(undefined),
     clear: () => Effect.succeed(undefined),
-    disk: () => Effect.succeed({ totalBytes: 0, freeBytes: 0, usedBytes: 0 }),
-    diskUse: () => Effect.succeed({ totalBytes: 0, freeBytes: 0, usedBytes: 0 }),
+    disk: () => Effect.succeed({ totalBytes: 0, freeBytes: 0 }),
+    diskUse: () => Effect.succeed({ totalBytes: 0, freeBytes: 0, userBytes: 0 }),
     hostFiles: () => new Set<string>(),
     invalidate: () => undefined,
   };

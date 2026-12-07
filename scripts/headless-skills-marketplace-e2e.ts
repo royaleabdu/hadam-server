@@ -14,6 +14,8 @@ import { createHeadlessCentralAuthManager } from "../src/headless/account-access
 import { buildHeadlessAdminServices } from "../src/headless/headless-admin-services";
 import { buildHeadlessWorkflows } from "../src/headless/headless-workflow-services";
 import { decodeStorageUsage } from "@openbot/contracts/ipc";
+import { STORAGE_USER_FILES_CODECS, STORAGE_USER_FILES_ROUTES } from "@openbot/contracts/team-protocol/storage-user-files-v1";
+import { STORAGE_DISK_CODECS, STORAGE_DISK_ROUTES } from "@openbot/contracts/team-protocol/storage-disk-v1";
 
 function makeStub(): unknown {
   const fn = (): unknown => makeStub();
@@ -70,6 +72,22 @@ async function main(): Promise<void> {
   }
   console.log(`STORAGE_USAGE_OK ${storageUsageOk}`);
 
+  // Server-side encode (admin.response) harus tak throw untuk disk & diskUse.
+  // Sebelum fix, diskUse tanpa userBytes -> "Invalid admin count" (500).
+  const storageDiskUse = await Effect.runPromise(
+    (admin.storage as { diskUse: () => Effect.Effect<unknown> }).diskUse(),
+  );
+  const storageDisk = await Effect.runPromise((admin.storage as { disk: () => Effect.Effect<unknown> }).disk());
+  let diskEncodeOk = false;
+  try {
+    STORAGE_USER_FILES_CODECS.get(STORAGE_USER_FILES_ROUTES.disk)?.response(200, storageDiskUse);
+    STORAGE_DISK_CODECS.get(STORAGE_DISK_ROUTES.disk)?.response(200, storageDisk);
+    diskEncodeOk = true;
+  } catch (error) {
+    console.log(`STORAGE_DISK_ENCODE_FAIL ${error instanceof Error ? error.message : String(error)}`);
+  }
+  console.log(`STORAGE_DISK_ENCODE_OK ${diskEncodeOk}`);
+
   const api = new TeamApiServer({
     store: teamStore,
     agents: agents as never,
@@ -110,7 +128,8 @@ async function main(): Promise<void> {
     checks.every(([, v]) => v) &&
     Array.isArray(library) &&
     Array.isArray(wfList) &&
-    storageUsageOk;
+    storageUsageOk &&
+    diskEncodeOk;
   console.log(ok ? "SKILLS_MARKETPLACE_OK" : "SKILLS_MARKETPLACE_UNEXPECTED");
   process.exit(ok ? 0 : 1);
 }
