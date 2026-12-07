@@ -87,6 +87,13 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 
 ## 5. Catatan sesi
 
+### 2026-12-07 - sesi
+- Commit: 20a3ead (S1/S2/S3 skills+marketplace+files), + workflow wiring.
+- Tujuan: aktifkan kapabilitas skills/files/marketplace/workflow headless (hilangkan "server too old").
+- Yang dikerjakan: `headless-admin-services.ts` (skills+marketplace+templates+storage+libraryFolders), `headless-workflow-services.ts` (createWorkflows), wire ke TeamApiServer; e2e loopback `headless-skills-marketplace-e2e.ts`.
+- Hasil terverifikasi: `LOCAL_LIBRARY 0`, `WORKFLOWS_LIST 0`, semua CAP true (skills-admin/github-skills/skill-library/agent-install/storage-user-files/library-folders/agent-thread-files/workflows-v1), `SKILLS_MARKETPLACE_OK`, exit 0.
+- Sisa: workflow run nyata (L3) butuh provider turn; storage usage stub (kosong); media/channel/github stub.
+
 ### 2026-12-05 - sesi
 - Commit: f492a6e (fix beruntun: b6a8836, 1c9c240, 1d38013, f492a6e)
 - Tujuan: stabilkan runtime headless — 3 bug operasional + audit keamanan.

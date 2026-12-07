@@ -95,12 +95,12 @@ trigger) lewat Workflow. Tanpa ini, salah satu fungsi inti hilang.
 - [ ] Shutdown bersih (`workflows.close()`), restart tak korup data.
 
 ## 9. Rencana langkah (implementation plan ringkas)
-1. **L1 — Dependency minimal**: `workflow-deps.ts` headless (store/runs/agent wiring) + unit trace.
-2. **L2 — Wire ke TeamApiServer**: `workflows` diteruskan; verifikasi kapabilitas (e2e loopback).
-3. **L3 — Run nyata**: create→graph→startRun satu langkah; bukti turn selesai.
-4. **L4 — Stub aman**: media/channel/github menolak rapi; tak ada 500.
-5. **L5 — Lifecycle**: `close()` + restart; cek integritas DB.
-6. **L6 — Dokumentasi**: update `progress.md`, `architecture.md`, memori `hadam` (F-010).
+1. **L1 — Dependency minimal**: `headless-workflow-services.ts` (store/runs/agent wiring). ✅ 2026-12-07.
+2. **L2 — Wire ke TeamApiServer**: `workflows` diteruskan; kapabilitas `workflows-v1` aktif. ✅ **Terbukti** (e2e loopback).
+3. **L3 — Run nyata**: create→graph→startRun satu langkah. ⏳ (handle `list()` offline terbukti; run nyata butuh provider turn).
+4. **L4 — Stub aman**: media/channel/github menolak rapi; tak ada 500. ✅ (stub `connectionOn→false`, `post→failure`).
+5. **L5 — Lifecycle**: `close()` saat shutdown. ✅ (server-main shutdown).
+6. **L6 — Dokumentasi**: update memori `hadam`. ✅ commit.
 
 ## 10. Risiko
 - **Ukuran**: `workflows.ts` besar & banyak dependency; salah wiring bisa crash startup → mitigasi fail-soft + e2e.

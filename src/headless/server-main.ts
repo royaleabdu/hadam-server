@@ -15,6 +15,7 @@ import { isFinalClientError } from "../main/central-auth-manager";
 import { NodeTeamWebRtcBridge } from "./node-team-webrtc-bridge";
 import { HeadlessBrowserHost } from "./headless-browser-host";
 import { buildHeadlessAdminServices } from "./headless-admin-services";
+import { buildHeadlessWorkflows } from "./headless-workflow-services";
 import { createHeadlessCentralAuthManager } from "./account-access";
 import { createControlServer, type ControlServer } from "./control-server";
 import { createHostStub } from "./host-stub";
@@ -95,6 +96,7 @@ interface Stack {
   localApiPort: number;
   identity: { serverId: string; serverName: string; publicKey: string };
   browser: HeadlessBrowserHost | null;
+  workflows: import("../backend/workflows/workflows").WorkflowsHandle;
 }
 
 async function fetchCustomModels(baseUrl: string, apiKey: string | null): Promise<{ id: string; name: string }[]> {
@@ -225,6 +227,8 @@ async function buildStack(): Promise<Stack> {
 
   // S1/S2/S3: skills + marketplace + files (aktifkan kapabilitas, hilangkan "server too old").
   const adminServices = await buildHeadlessAdminServices({ centralAuth, agents, dataDir: dir });
+  // Workflow (opsi B): aktifkan kapabilitas workflow.
+  const workflows = await buildHeadlessWorkflows({ agents, mailbox, database });
 
   const api = new TeamApiServer({
     store: teamStore,
@@ -236,11 +240,12 @@ async function buildStack(): Promise<Stack> {
     agentTasks: agents as never,
     storage: adminServices.storage as never,
     libraryFolders: adminServices.libraryFolders as never,
+    workflows: workflows as never,
     admin: adminServices.admin as never,
     appVersion: VERSION,
   });
   const localApiPort = await Effect.runPromise(api.start());
-  return { centralAuth, teamStore, api, localApiPort, identity, browser };
+  return { centralAuth, teamStore, api, localApiPort, identity, browser, workflows };
 }
 
 async function ensureRegistered(stack: Stack): Promise<void> {
@@ -331,8 +336,10 @@ async function main(): Promise<void> {
 
   // F6 lifecycle: tutup Chromium saat shutdown.
   const shutdown = (): void => {
-    if (stack.browser) void stack.browser.dispose().finally(() => process.exit(0));
-    else process.exit(0);
+    const tasks: Promise<void>[] = [];
+    if (stack.browser) tasks.push(stack.browser.dispose());
+    tasks.push(Effect.runPromise(stack.workflows.close()));
+    void Promise.allSettled(tasks).finally(() => process.exit(0));
   };
   process.once("SIGTERM", shutdown);
   process.once("SIGINT", shutdown);

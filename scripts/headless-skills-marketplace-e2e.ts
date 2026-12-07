@@ -12,6 +12,7 @@ import { TeamStore, TEAM_STORE_FILE } from "../src/main/team-store";
 import { TeamApiServer } from "../src/main/team-api-server";
 import { createHeadlessCentralAuthManager } from "../src/headless/account-access";
 import { buildHeadlessAdminServices } from "../src/headless/headless-admin-services";
+import { buildHeadlessWorkflows } from "../src/headless/headless-workflow-services";
 
 function makeStub(): unknown {
   const fn = (): unknown => makeStub();
@@ -46,10 +47,13 @@ async function main(): Promise<void> {
   await Effect.runPromise(centralAuth.initialize());
 
   const admin = await buildHeadlessAdminServices({ centralAuth, agents, dataDir: dir });
+  const workflows = await buildHeadlessWorkflows({ agents, mailbox, database });
 
   // LocalSkillLibrary offline: list harus sukses (kosong), tak throw.
   const library = await Effect.runPromise(admin.skills.listLibrary());
   console.log(`LOCAL_LIBRARY ${Array.isArray(library) ? library.length : "non-array"}`);
+  const wfList = await Effect.runPromise(workflows.list());
+  console.log(`WORKFLOWS_LIST ${Array.isArray(wfList) ? wfList.length : "non-array"}`);
 
   const api = new TeamApiServer({
     store: teamStore,
@@ -61,6 +65,7 @@ async function main(): Promise<void> {
     agentTasks: agents as never,
     storage: admin.storage as never,
     libraryFolders: admin.libraryFolders as never,
+    workflows: workflows as never,
     admin: admin.admin as never,
     appVersion: "0.0.0",
   });
@@ -78,12 +83,14 @@ async function main(): Promise<void> {
     ["storage-user-files-v1", compat9.body.includes("storage-user-files-v1") || compat10.body.includes("storage-user-files-v1")],
     ["library-folders-v1", compat9.body.includes("library-folders-v1") || compat10.body.includes("library-folders-v1")],
     ["agent-thread-files-v1", compat9.body.includes("agent-thread-files-v1") || compat10.body.includes("agent-thread-files-v1")],
+    ["workflows-v1", compat9.body.includes("workflows-v1") || compat10.body.includes("workflows-v1")],
   ];
   for (const [name, ok] of checks) console.log(`CAP ${name} ${ok}`);
 
   await Effect.runPromise(api.stop());
+  await Effect.runPromise(workflows.close());
   const ok =
-    compat9.status === 200 && compat10.status === 200 && checks.every(([, v]) => v) && Array.isArray(library);
+    compat9.status === 200 && compat10.status === 200 && checks.every(([, v]) => v) && Array.isArray(library) && Array.isArray(wfList);
   console.log(ok ? "SKILLS_MARKETPLACE_OK" : "SKILLS_MARKETPLACE_UNEXPECTED");
   process.exit(ok ? 0 : 1);
 }
