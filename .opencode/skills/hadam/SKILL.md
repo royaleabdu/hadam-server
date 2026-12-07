@@ -9,7 +9,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - **Slug:** hadam
 - **Dibuat:** 2026-12-04
 - **Terakhir diperbarui:** 2026-12-07
-- **last_scanned_commit:** de56640
+- **last_scanned_commit:** 94e6e3c
 - **last_scanned_at:** 2026-12-07
 - **Pengelola:** faham-project
 
@@ -35,6 +35,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | `docs/design-browser-headless.md` | design | draft | 2026-12-05 | plan Chromium headless (opsi B, browser nyata) |
 | `docs/design-skills-files-marketplace-headless.md` | design | draft | 2026-12-07 | plan Skills+Files+Marketplace headless (opsi B) |
 | `docs/design-upstream-cherrypick-0.85.md` | design | draft | 2026-12-07 | cherry-pick fix server 0.85 (opsi 2) |
+| `docs/audit-triage-2026-12-07.md` | audit triage | ada | 2026-12-07 | triase audit sesi ses_db08e2343 terhadap HEAD 94e6e3c; antrean fix aman |
 | `docs/tech-stack.md` | tech stack | ada | 2026-12-04 | |
 | `docs/implementation-plan.md` | plan | ada | 2026-12-04 | 8 langkah |
 | `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-04 | log eksekusi |
@@ -67,7 +68,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | 2026-12-04 | Provider default OpenCode | free, tanpa sign-in | docs/tech-stack.md |
 | 2026-12-04 | Model default via env HADAM_DEFAULT_MODEL | ganti model tanpa ubah kode | docker/README.md |
 | 2026-12-04 | API key custom TIDAK di-commit | repo publik | docker/compose.yaml |
-| 2026-12-05 | Auto-approve permission headless (HADAM_AUTO_APPROVE default on) | server di Docker, tak ada yang klik "allow" | src/headless/server-main.ts |
+| 2026-12-05 | Auto-approve permission headless (HADAM_AUTO_APPROVE default on) — **keputusan sadar pemilik**, dipertahankan setelah audit 2026-12-07 (H-01) | server di Docker, tak ada yang klik "allow"; pemilik meminta true karena terlalu banyak allow/deny | src/headless/server-main.ts (commit b6a8836) |
 | 2026-12-05 | Pin versi opencode-ai di Dockerfile | cegah login wajib kambuh tiap rebuild | docker/Dockerfile |
 | 2026-12-07 | Update ke 0.85 via cherry-pick (BUKAN merge penuh) | merge penuh bentrok Electron/headless yang sudah diubah; pertahankan tujuan server-only tanpa Electron | docs/design-upstream-cherrypick-0.85.md |
 | 2026-12-07 | `.openbot-ref` diperbarui ke 0.85.0 (e02b18c) sebagai sumber cherry-pick | ref harus terbaru; cherry-pick fix server-side (opsi 2), uji lokal sebelum push | docs/design-upstream-cherrypick-0.85.md |
@@ -91,6 +92,14 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | F-013 | Tool agent `create_skill`/`list_local_skills` offline; skill file ada tapi tidak terdaftar | `server-main.ts` membuat AgentService tanpa opsi `localSkillTools`; router melempar "Local skill tools are unavailable." dan `read_agent` mencatat `skillsError`. File workspace saja tidak masuk `LocalSkillLibrary` | getter late-binding `localSkillTools` diteruskan ke AgentService dan diisi dari `buildHeadlessAdminServices().localSkillTools`; e2e `headless-skill-tools-e2e.ts` buktikan create/list/installed | resolved | skill-tools | src/headless/server-main.ts, src/headless/headless-admin-services.ts | 1x (2026-12-07) |
 
 ## 5. Catatan sesi
+
+### 2026-12-07 - sesi (5) — triase audit
+- Sumber: audit read-only sesi `ses_db08e2343ffeoxJvuCp0zjjpRv` (H-01..H-05, M-01..M-14, L-01..L-08).
+- Metode: verifikasi ulang tiap temuan terhadap HEAD `94e6e3c` (kode + commit + docs). Hasil: `docs/audit-triage-2026-12-07.md`.
+- **HADAM_AUTO_APPROVE default ON = keputusan sadar pemilik** (commit `b6a8836`, F-007) — audit H-01 diterima faktual tapi rekomendasi "default off" **ditolak**; server tetap single-owner trusted NAS. Jangan ubah default tanpa instruksi baru pemilik.
+- Diterima nyata untuk antrean fix aman (belum dikerjakan): H-02 run_script di proses server, H-03 BrowserContext bersama, M-01 publishLoop listener, M-02 bridge error/ICE, M-10 guard undefined, M-12 e2e guard /data, M-14 masking password snapshot, L-02 parse model, L-05 toolCanUseTab tanpa owner check.
+- Sudah disinkronkan di pencatatan ini: design-document (DB in-process + browser/marketplace in-scope; approval headless), progress (header + redaksi email + uid 1001), architecture (aktual server-main + peta komponen). Kode runtime **tidak diubah**.
+- Sisa opsional: README mobile-connect/uid, centang acceptance berbasis bukti, untrack tsbuildinfo (mutasi git — tunggu instruksi).
 
 ### 2026-12-07 - sesi (4)
 - Bug user: install skill IIR selesai di file workspace, tetapi agent melaporkan library skill offline dan skill tidak muncul di daftar aktif.

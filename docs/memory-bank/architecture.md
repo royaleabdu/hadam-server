@@ -1,6 +1,6 @@
 # Architecture
 
-> Peta file penting. Diperbarui tiap langkah yang mengubah struktur. Belum ada kode (dokumen dulu).
+> Peta file penting. Diperbarui tiap langkah yang mengubah struktur. **Aktual 2026-12-07:** server jalan dari `src/headless/server-main.ts` (bukan `entry.ts`); lihat baris "Aktual" di bawah. Tabel lama adalah rencana awal.
 
 ## Rencana struktur (fork)
 
@@ -31,3 +31,18 @@
 - `openbot.db` = sumber kebenaran; schema OpenBot tak diubah.
 - Ganti hanya shell Electron (entry, WebRTC transport, DB supervisor, cipher, userDataPath).
 - Jaga trust boundary & redaction OpenBot.
+
+## Aktual (2026-12-07)
+
+| Path | Peran aktual |
+|---|---|
+| `src/headless/server-main.ts` | entry produksi (headless, tanpa Electron); publishLoop, shutdown browser+workflows |
+| `src/headless/headless-admin-services.ts` | skills/marketplace/templates/storage/libraryFolders + agentLimit; `localSkillTools` |
+| `src/headless/headless-workflow-services.ts` | workflow handle (delivery/filePath nyata; turnAnswer/post stub eksplisit) |
+| `src/headless/headless-browser-host.ts` | Playwright/Chromium headless; satu BrowserContext bersama; snapshot DOM |
+| `src/headless/node-team-webrtc-bridge.ts` | host WebRTC Node (libdatachannel+ws); ICE grace 8s; `connected` saat rpc+events open |
+| `src/headless/electron-runtime-stub.ts` | Proxy Electron universal (lihat audit H-04 — risiko dipertahankan sadar, dicatat di triase) |
+| `src/headless/control-server.ts` | control socket Unix `0600` (+TCP dev loopback); route status/login/logout saja |
+| `docker/Dockerfile` / `docker/compose.yaml` | `node:24-bookworm-slim`, uid 1001, `tini`, `HADAM_VERSION=0.85.0` via compose |
+
+Catatan: DB headless dibuka **in-process** (`new OpenBotDatabase(dir, null)`) — bukan child_process/utilityProcess seperti rencana awal (audit M-09).

@@ -1,6 +1,6 @@
 # Progress
 
-> Catatan eksekusi. Belum ada langkah kode yang dijalankan — dokumen dibuat lebih dulu (SOP Epic).
+> Catatan eksekusi. Diperbarui sampai 2026-12-07 (sesi audit triase). Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi, lihat entri 2026-12-07 di akhir file.
 
 ## Penyiapan dokumen — 2026-12-04
 - Status: tervalidasi (recon + arsitektur + PRD + design + tech stack + plan)
@@ -35,9 +35,9 @@ gates:
 ## Langkah 4: Sign-in akun openbot.run — 2026-12-04
 - Status: tervalidasi (runtime, layanan asli)
 - Yang dibuat: `control-server.ts` login_start/login_verify (async Effect.runPromise); reuse `CentralAuthManager`
-- Bukti: `POST /v1/login/start` -> challenge; `POST /v1/login/verify` (kode email) -> `account=signed_in email=royaleabdu@gmail.com`
+- Bukti: `POST /v1/login/start` -> challenge; `POST /v1/login/verify` (kode email) -> `account=signed_in` (alamat email diredaksi — audit M-13/L-06)
 - Keputusan: sesi terenkripsi tersimpan di HADAM_DATA_DIR (keyring `obk1`); `confirmSessionAtStart:false` -> auto-load saat restart
-- Masalah: akun pribadi user (royaleabdu@gmail.com); untuk produksi pindah ke /data di NAS
+- Masalah: akun pribadi user (alamat email disunting); untuk produksi pindah ke /data di NAS
 
 ## Langkah 3 (spike): Node WebRTC transport loopback — 2026-12-04
 - Status: tervalidasi (runtime)
@@ -77,7 +77,7 @@ gates:
 - Status: tervalidasi (runtime)
 - Yang dibuat: `scripts/headless-db-open-e2e.ts` (DatabaseCore + node:sqlite, checkIntegrity:null)
 - Bukti: `DB_TABLES 110`, `DB_AGENTS 0`, `DB_OPEN_OK` (suite migrasi penuh jalan headless di HADAM_DATA_DIR)
-- Keputusan: `checkIntegrity:null` -> lewati proses DB host (utilityProcess) untuk open; migrasi penuh tetap jalan. Fondasi SQLite AgentService terbukti.
+- Keputusan: `checkIntegrity:null` -> lewati proses DB host (utilityProcess) untuk open; migrasi tetap jalan. **Catatan triase 2026-12-07:** terkait audit M-09 — DB dibuka in-process di headless (bukan child_process/utilityProcess); lihat `docs/audit-triage-2026-12-07.md`. Fondasi SQLite AgentService terbukti.
 - Sisa poin 1: konstruksi `AgentService` (±100 dep: mailbox, providerRuntimes, credentials, computer-use stub) + `TeamApiServer` wiring ke localApiPort + provider OpenCode. = port application-services, effort terfokus berikutnya.
 
 ## Langkah 5b (mailbox headless): AgentStore + MailboxStore — 2026-12-04
@@ -119,7 +119,7 @@ gates:
 - Status: tervalidasi (entry headless); image build belum (butuh Docker di Synology)
 - Yang dibuat: `src/headless/server-main.ts` (produksi persisten: control socket Unix + publishLoop auto-reconnect + OpenCode via OPENBOT_OPENCODE_PATH), `docker/Dockerfile` (node:24 + bun + opencode-ai, tanpa Electron/seccomp), `docker/compose.yaml`, `.dockerignore`, `docker/README.md`
 - Bukti: `HADAM_CONTROL_TCP=3201 bun src/headless/server-main.ts` -> control jawab status (signed_in), log `Host is online on Signal`
-- Keputusan: base node:24-bookworm-slim + `npm i -g bun opencode-ai` (OpenCode di PATH, provider detection menemukannya); HADAM_DATA_DIR=/data volume; user uid 1000; tini. Build image di Synology: `docker compose -f docker/compose.yaml build && up -d`.
+- Keputusan: base node:24-bookworm-slim + `npm i -g bun opencode-ai` (OpenCode di PATH, provider detection menemukannya); HADAM_DATA_DIR=/data volume; user uid 1000; tini. Build image di Synology: `docker compose -f docker/compose.yaml build && up -d`. **Koreksi 2026-12-07 (audit M-13):** uid produksi kini **1001** (fix F-001); baris ini historis.
 - Sisa: build image di Synology -> `docker exec hadam bun /app/src/headless/... login` (atau control socket) -> APK pair -> 1 turn OpenCode nyata; hardening (ICE-restart/egress penuh); rebrand model (tahap brand).
 
 ## Langkah 7 (NAS live + APK connect) — 2026-12-04
@@ -146,3 +146,11 @@ gates:
 - Bukti: `Custom provider ready: Omniroute (1 models)`, file `openbot-custom-providers-v1.json` secret terenkripsi (obk1)
 - Keamanan: API key TIDAK di-commit (repo publik); via env HADAM_CUSTOM_PROVIDER_KEY di NAS (.env gitignored). Base URL 192.168.0.251:20129 reachable dari NAS (fetch models nyata saat runtime di NAS).
 - Sisa: rebuild di NAS + set key -> Omniroute muncul di picker APK.
+
+## Triase audit read-only — 2026-12-07
+- Status: tervalidasi (verifikasi statis terhadap HEAD `94e6e3c`; tanpa ubah kode runtime)
+- Yang dibuat: `docs/audit-triage-2026-12-07.md` (triase H-01..H-05, M-01..M-14, L-01..L-08 dari sesi `ses_db08e2343ffeoxJvuCp0zjjpRv`)
+- Keputusan: `HADAM_AUTO_APPROVE` default **ON dipertahankan** — keputusan sadar pemilik (commit `b6a8836`, F-007), bukan temuan baru untuk diubah. Rekomendasi audit "default off" ditolak untuk konteks single-owner NAS tepercaya.
+- Diterima nyata (antrean fix terpisah, belum dikerjakan): H-02 `run_script` di proses server, H-03 BrowserContext bersama, M-01 publishLoop listener, M-02 bridge `peerError`/ICE, M-10 guard `undefined`, M-12 e2e guard `/data`, M-14 masking password snapshot, L-02 parse model `split(":")`, L-05 `toolCanUseTab` headless tanpa owner check.
+- Disinkronkan di sesi ini: `design-document.md` (DB in-process; browser/marketplace in-scope; approval headless), `progress.md` (header) + redaksi email + koreksi uid 1001, `architecture.md` (aktual `server-main.ts`), memori `.opencode/skills/hadam/SKILL.md` (F-007 + sesi 5 + `last_scanned_commit` 94e6e3c).
+- Sisa (instruksi pemilik terpisah): README `mobile-connect`/uid, centang acceptance berbasis bukti, untrack `*.tsbuildinfo` (L-06).

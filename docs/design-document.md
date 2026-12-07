@@ -1,8 +1,8 @@
 # Design Document: Hadam Server
 
 ## Scope dan non-goals
-- **Dalam scope**: entry headless Bun/Node; reuse `server-mode.ts` + bootstrap ala `server-safe-mode.ts`; Node WebRTC host transport (ganti `TeamWebRtcBridge`); reuse `team-api-server` + `team-api/*`; reuse `src/backend` agent runtime + OpenCode; SQLite child_process; keyring+cipher non-Electron; Docker linux/amd64.
-- **Di luar scope**: UI/renderer; Computer Use/remote desktop/embedded browser; self-host account/Signal; billing/relay/marketplace/OTA.
+- **Dalam scope**: entry headless Bun/Node; reuse `server-mode.ts` + bootstrap ala `server-safe-mode.ts`; Node WebRTC host transport (ganti `TeamWebRtcBridge`); reuse `team-api-server` + `team-api/*`; reuse `src/backend` agent runtime + OpenCode; keyring+cipher non-Electron; Docker linux/amd64. **Sinkronisasi 2026-12-07:** DB dibuka in-process (bukan child_process); browser headless Playwright + skills/marketplace/files kini **in-scope** untuk headless (lihat design browser/workflow/skills masing-masing) — baris lama "SQLite child_process" & "Di luar scope: embedded browser/marketplace" adalah desain awal.
+- **Di luar scope**: UI/renderer; Computer Use/remote desktop; self-host account/Signal; billing/relay/OTA.
 
 ## Alur user
 1. **Server start** → `hadam-server` bangun `TeamStore` + `CentralAuthManager` + Node bridge + `TeamWebRtcHostGateway` + control socket → jika belum sign-in, tunggu `login`.
@@ -27,10 +27,10 @@
 - Error: library gagal load → `RemoteWorkflowError`.
 
 ### REQ-005 Agent runtime + OpenCode
-- Perilaku: reuse `src/backend`; provider OpenCode sebagai default; SQLite via child_process.
+- Perilaku: reuse `src/backend`; provider OpenCode sebagai default; DB in-process di headless (sinkronisasi 2026-12-07).
 - Input: pesan Team API → AgentService.sendMessage.
 - Output: turn selesai → balasan.
-- Edge: approval → tunggu user; provider error → backup/retry.
+- Edge: approval → **headless default auto-approve** (`HADAM_AUTO_APPROVE`, default on; keputusan pemilik — lihat memori hadam F-007). `HADAM_AUTO_APPROVE=false` memulihkan ask-first. Provider error → backup/retry.
 - Error: OpenCode CLI hilang → download/pin (reuse native-runtime).
 
 ### REQ-007 Docker tanpa seccomp
