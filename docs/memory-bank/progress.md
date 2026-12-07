@@ -154,3 +154,11 @@ gates:
 - Diterima nyata (antrean fix terpisah, belum dikerjakan): H-02 `run_script` di proses server, H-03 BrowserContext bersama, M-01 publishLoop listener, M-02 bridge `peerError`/ICE, M-10 guard `undefined`, M-12 e2e guard `/data`, M-14 masking password snapshot, L-02 parse model `split(":")`, L-05 `toolCanUseTab` headless tanpa owner check.
 - Disinkronkan di sesi ini: `design-document.md` (DB in-process; browser/marketplace in-scope; approval headless), `progress.md` (header) + redaksi email + koreksi uid 1001, `architecture.md` (aktual `server-main.ts`), memori `.opencode/skills/hadam/SKILL.md` (F-007 + sesi 5 + `last_scanned_commit` 94e6e3c).
 - Sisa (instruksi pemilik terpisah): README `mobile-connect`/uid, centang acceptance berbasis bukti, untrack `*.tsbuildinfo` (L-06).
+
+## Fix audit bertahap + verifikasi NAS — 2026-12-07
+- Status: tervalidasi (lokal + NAS Synology)
+- Yang dibuat/diubah: `scripts/e2e-data-dir.ts` (guard temp dir), `headless-browser-host.ts` (masking password + koleksi evaluate terstruktur), `provider-visibility.ts` (guard `undefined`), `server-main.ts` (`waitForSignal` once/race/timeout + `Fiber.await`/`Exit.isFailure` + wiring storage nyata), `node-team-webrtc-bridge.ts` (event `error` resmi + `getIceServers` Signal), `headless-admin-services.ts` (`StorageUsageService` nyata bila `storageSources` diberikan)
+- Bukti lokal: `SKILLS_MARKETPLACE_OK`, `HEADLESS_SKILL_TOOLS_OK`, `HEADLESS_PROVIDER_VISIBILITY_OK`, `HEADLESS_BRIDGE_SIGNAL_OK`, `HEADLESS_STORAGE_REAL_OK`; typecheck file disentuh bersih; `bun build` host OK
+- Bukti NAS: `Host is online on Signal` stabil (tanpa crash `TypeError`); `HEADLESS_STORAGE_REAL_OK` (workspace 8192 B); `HEADLESS_BROWSER_PASSWORD_MASK_OK` (`ELEMENTS 4`, `PASSWORD_LEAKED false`, `TEXT_VALUE_VISIBLE true`)
+- Keputusan: `HADAM_AUTO_APPROVE` default ON dipertahankan; storage nyata memakai service upstream (bukan stub) di `server-main`, stub valid lama tetap fallback bila `storageSources` tidak diberikan (e2e lama)
+- Sisa audit: H-02 `run_script` gate, H-03 BrowserContext per-agent + L-05 owner check, M-03 backpressure, M-04 rotasi provider, M-08 Docker hardening, M-09 shutdown/DB supervisor, M-11 harness vitest, L-02 parse model, L-06 tsbuildinfo

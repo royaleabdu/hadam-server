@@ -9,7 +9,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - **Slug:** hadam
 - **Dibuat:** 2026-12-04
 - **Terakhir diperbarui:** 2026-12-07
-- **last_scanned_commit:** 94e6e3c
+- **last_scanned_commit:** 17deb65
 - **last_scanned_at:** 2026-12-07
 - **Pengelola:** faham-project
 
@@ -35,7 +35,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | `docs/design-browser-headless.md` | design | draft | 2026-12-05 | plan Chromium headless (opsi B, browser nyata) |
 | `docs/design-skills-files-marketplace-headless.md` | design | draft | 2026-12-07 | plan Skills+Files+Marketplace headless (opsi B) |
 | `docs/design-upstream-cherrypick-0.85.md` | design | draft | 2026-12-07 | cherry-pick fix server 0.85 (opsi 2) |
-| `docs/audit-triage-2026-12-07.md` | audit triage | ada | 2026-12-07 | triase audit sesi ses_db08e2343 terhadap HEAD 94e6e3c; antrean fix aman |
+| `docs/audit-triage-2026-12-07.md` | audit triage | ada | 2026-12-07 | triase audit sesi ses_db08e2343 terhadap HEAD 94e6e3c; antrean fix aman (M-01/M-02/M-05/M-10/M-12/M-14 sebagian SELESAI — lihat sesi 6) |
 | `docs/tech-stack.md` | tech stack | ada | 2026-12-04 | |
 | `docs/implementation-plan.md` | plan | ada | 2026-12-04 | 8 langkah |
 | `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-04 | log eksekusi |
@@ -90,8 +90,16 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | F-011 | Skills/Files "server too old" + install marketplace gagal | TeamApiServer headless tanpa opsi skills/admin.skills/marketplaceAgents/agentTemplates/storage/libraryFolders/agentTasks → kapabilitas false | buildHeadlessAdminServices (skills+marketplace+templates+storage+libraryFolders) di-wire; e2e loopback buktikan kapabilitas true | resolved (S1/S2/S3) | team-api | src/headless/headless-admin-services.ts | 1x (2026-12-07) |
 | F-012 | Files "could not load files" (client 0.85) + "Invalid admin count" 500 | stub `storage.usage` bentuk salah (tanpa scope/agentId/dll) → decodeStorageUsage client throw; stub `diskUse` tanpa `userBytes` → admin.response encode "Invalid admin count" 500 (routeStorage) | usage echo scope/agentId + array kosong + scannedAt; diskUse `{totalBytes,freeBytes,userBytes}`; e2e `STORAGE_USAGE_OK`+`STORAGE_DISK_ENCODE_OK true` | resolved | storage | src/headless/headless-admin-services.ts | 1x (2026-12-07) |
 | F-013 | Tool agent `create_skill`/`list_local_skills` offline; skill file ada tapi tidak terdaftar | `server-main.ts` membuat AgentService tanpa opsi `localSkillTools`; router melempar "Local skill tools are unavailable." dan `read_agent` mencatat `skillsError`. File workspace saja tidak masuk `LocalSkillLibrary` | getter late-binding `localSkillTools` diteruskan ke AgentService dan diisi dari `buildHeadlessAdminServices().localSkillTools`; e2e `headless-skill-tools-e2e.ts` buktikan create/list/installed | resolved | skill-tools | src/headless/server-main.ts, src/headless/headless-admin-services.ts | 1x (2026-12-07) |
+| F-014 | Server crash-loop terlihat seperti reconnect; Files selalu 0 B; snapshot browser selalu 0 elemen | Tiga regresi dari fix audit yang sama: (1) `fiber.await()` lalu `Cause.isFailure` bukan API Effect v4 → TypeError tepat setelah `Host is online on Signal`; (2) stub storage headless selalu kosong/0; (3) koleksi elemen locator memakai method yang tak ada di Playwright 1.49.1 container (`setAttribute`/`getAttribute`/`inputValue`/`textContent`) → throw sinkron sebelum `.catch()` membuang tiap elemen | (1) `Fiber.await(fiber)` + `Exit.isFailure`; (2) wire `StorageUsageService` upstream nyata bila `storageSources` diberikan (`server-main` memasok database+mailbox+channels); (3) satu `page.evaluate` terstruktur DOM API + masking password di halaman. Bukti NAS: online stabil, `HEADLESS_STORAGE_REAL_OK`, `HEADLESS_BROWSER_PASSWORD_MASK_OK` | resolved | publish/storage/browser | src/headless/server-main.ts, src/headless/headless-admin-services.ts, src/headless/headless-browser-host.ts | 1x (2026-12-07) |
 
 ## 5. Catatan sesi
+
+### 2026-12-07 - sesi (6) — fix audit M-12/M-14/M-10/M-01/M-02/M-05 selesai & terverifikasi NAS
+- Commit berurutan (satu fix per commit, push `17deb65`): `de91423` docs triase; `f7352f8` M-12 e2e guard temp dir + tolak `/data`; `b4df2c2`+`8b05df7` M-14 masking password + harness loopback HTTP; `1c4515d` M-10 guard `undefined` provider-visibility; `3c715d5` M-01/M-02 publishLoop once/race/timeout + bridge `error`/ICE; `67f6e5c`+`f0b2420` fix regresi Effect API (`Fiber.await`+`Exit.isFailure`); `7aa43aa` M-05 storage nyata; `17deb65` snapshot evaluate terstruktur.
+- **HADAM_AUTO_APPROVE tetap default ON** (keputusan pemilik, `b6a8836`/F-007) — tidak diubah oleh rangkaian ini.
+- Bukti lokal: `SKILLS_MARKETPLACE_OK`, `HEADLESS_SKILL_TOOLS_OK`, `HEADLESS_PROVIDER_VISIBILITY_OK`, `HEADLESS_BRIDGE_SIGNAL_OK`, `HEADLESS_STORAGE_REAL_OK`; typecheck file disentuh bersih.
+- Bukti NAS (Synology): server `Host is online on Signal` stabil tanpa TypeError; `HEADLESS_STORAGE_REAL_OK` (workspace 8192 B); `HEADLESS_BROWSER_PASSWORD_MASK_OK` (`ELEMENTS 4`, `PASSWORD_LEAKED false`, `TEXT_VALUE_VISIBLE true`).
+- Sisa antrean audit (belum dikerjakan): H-02 gate `run_script`, H-03 BrowserContext per-agent + L-05 owner check, M-03 backpressure, M-08 Docker hardening, L-02 parse model, L-06 untrack tsbuildinfo.
 
 ### 2026-12-07 - sesi (5) — triase audit
 - Sumber: audit read-only sesi `ses_db08e2343ffeoxJvuCp0zjjpRv` (H-01..H-05, M-01..M-14, L-01..L-08).

@@ -40,20 +40,20 @@ mengganggu perilaku yang diinginkan pemilik.
 
 | ID | Putusan | Bukti / catatan |
 |---|---|---|
-| M-01 publishLoop menggantung + listener bocor | **DITERIMA** | `server-main.ts:307-314`: `ready` hanya resolve saat `signalReady`, tanpa race `signalClosed`/timeout; listener anonim bertambah tiap iterasi; `gateway.start` di-fork tanpa handler error. Perbaikan aman: race + `once`/cleanup + timeout. Relayasi stabilitas — kandidat fix kecil berikutnya. |
-| M-02 Bridge langgar kontrak | **DITERIMA** | `prepareSignal/setPrivateNetwork/egress*` no-op (`:148-188`); `getIceServers` selalu `[]` (`:203-206`); Signal `error` di-emit `"peerError"` (`:287-289`) padahal event resmi `"error"` (`team-webrtc-bridge.ts:47`, gateway `on("error")`) → error Signal tertelan. NAT keras memang sudah tercatat tak ada TURN (F-005/sesi 2026-12-05). Fix kecil aman: emit `"error"` + kembalikan ICE dari Signal bila ada. |
+| M-01 publishLoop menggantung + listener bocor | **SELESAI** (`3c715d5`, `67f6e5c`, `f0b2420`) | `waitForSignal` (`once`+race `signalClosed`/`error`+timeout 30s+cleanup) di `server-main.ts`; fiber gateway teramati via `Fiber.await`+`Exit.isFailure` (Effect v4). NAS: online stabil, tanpa crash. |
+| M-02 Bridge langgar kontrak | **SELESAI sebagian** (`3c715d5`) | Signal `error` kini emit `"error"` resmi; `getIceServers()` mengembalikan ICE Signal (`state.iceServers`). `prepareSignal/setPrivateNetwork/egress*` tetap no-op (egress belum diimplementasikan). |
 | M-03 `send()` tanpa backpressure | **DITERIMA** | `send` frame semua payload lalu `target.send` berurutan (`:170-176`); `bufferedAmountLowThreshold` diset (`:422`) tak pernah ditunggu. File/workflow besar berisiko memori. Fix: tunggu drain bila `bufferedAmount` lewat ambang. |
 | M-04 Seed provider tak bisa rotasi + LAN hardcode + HTTP | **DITERIMA SEBAGIAN** | Fallback LAN `192.168.0.251:20129` (`server-main.ts:124`) memang ter-commit di kode+compose; update existing mempertahankan `baseUrl` lama & `apiKey` lama (`:148-160`) → rotasi via env tak berdampak (kecuali hapus file config). HTTP LAN plaintext benar. Tetapi IP LAN adalah instalasi pemilik sendiri dan key sudah via `.env` tak ter-commit. Tindak aman: dokumentasikan prosedur rotasi (hapus config→seed ulang); jangan paksa HTTPS yang bisa memutus provider LAN pemilik. |
-| M-05 Storage "pura-pura sukses" | **DITERIMA SEBAGIAN** | `usage` kosong & `deleteFile/clear` no-op sukses (`headless-admin-services.ts:83-104`). Ini **punya riwayat**: bentuk usage/diskUse yang salah pernah memicu "could not load files" + 500 (F-012) — bentuk SAH sekarang adalah hasil fix. `deleteFile/clear` sukses palsu = catatan jujur yang benar. Tindak aman: ubah `deleteFile/clear` jadi error eksplisit "unavailable" (usage tetap bentuk valid). Jangan rombak usage sekarang. |
+| M-05 Storage "pura-pura sukses" | **SELESAI** (`7aa43aa`) | Headless kini memakai `StorageUsageService` upstream nyata bila `storageSources` diberikan (`server-main` memasok database+mailbox+channels): usage/disk/diskUse/delete/clear dihitung dari disk. Stub valid lama hanya fallback untuk e2e tanpa sources. Bukti NAS: `HEADLESS_STORAGE_REAL_OK`. |
 | M-06 Keyfile satu direktori dengan ciphertext | **SUDAH TERTANGANI (keterbatasan desain)** | `secret-storage.ts` memang AES-256-GCM + IV acak + `fsync` + `linkSync`/`wx` atomik; kunci di `/data` yang sama. Nilai enkripsi terbatas untuk volume-share — sudah diketahui sejak Langkah 2. Cukup dokumentasikan trust boundary (sudah). |
 | M-07 Versi spoof 0.85 + kapabilitas parsial | **DITERIMA SEBAGIAN** | `HADAM_VERSION=0.85.0` di compose vs `0.0.0` Dockerfile adalah **eksperimen sadar** (commit `de56640`). Kapabilitas yang diiklankan kini ter-wire (e2e `SKILLS_MARKETPLACE_OK` semua CAP true). Sisa risiko route tak ter-wire 500 = F-005 (open, non-fatal). Triase: pertahankan; matriks advertised⇔route adalah pekerjaan hardening, bukan blocker. |
 | M-08 Docker hardening | **DITERIMA (ditunda)** | Base tag tanpa digest, `bun install` tanpa `--production`, curl/unzip ikut, compose tanpa `cap_drop/limit/read_only/HEALTHCHECK`, `PATH=/data/.local/bin:...` di depan. Semua nyata. Tetap server sudah jalan produksi; ubah satu-per-satu di commit terpisah (mis. `cap_drop`+`no-new-privileges` dulu). |
 | M-09 Shutdown tak tertib; DB in-process | **DITERIMA** | Shutdown hanya browser+workflows lalu `process.exit(0)` (`server-main.ts:344-352`); DB `new OpenBotDatabase(dir, null)` in-process. Perbaikan shutdown tertib aman bertahap; kembali ke child_process DB = arsitektur besar, **DITUNDA**. |
-| M-10 `JSON.parse(JSON.stringify(undefined))` throw | **DITERIMA** | `provider-visibility.ts:38,47` — `JSON.stringify(undefined)` = `undefined` → `JSON.parse` throw. Ini akar historis F-005. Fix kecil aman: guard `value === undefined` sesuai kontrak route + test encode. |
+| M-10 `JSON.parse(JSON.stringify(undefined))` throw | **SELESAI** (`1c4515d`) | `toJsonValue` guard `undefined → null` di `provider-visibility.ts` untuk kedua view (`legacyProviderView`/`hiddenAgentView`). E2e `HEADLESS_PROVIDER_VISIBILITY_OK`. |
 | M-11 Harness test rusak | **DITERIMA** | `vitest.config.ts` impor `@solidjs/vite-plugin` & rujuk `tools/vitest/*`, `setupTests.ts`, `tsconfig.web.json` yang tidak ada di tree (glob kosong); `package.json` hanya punya `typecheck:node`. E2E loopback manual kini bukti utama. Perbaikan: trim config untuk subset server + script `test:headless`. |
-| M-12 E2E bisa sentuh data produksi | **DITERIMA SEBAGIAN** | `headless-skills-marketplace-e2e.ts:35` default `HADAM_DATA_DIR \|\| "/data"` + set agent-limit 500 persisten tanpa restore. `headless-skill-tools-e2e.ts` sudah aman (`mkdtemp` `:27`). Perbaikan aman: script tolak `/data`, pakai temp dir, restore preferensi. |
-| M-13 Dokumen drift | **DITERIMA — dikerjakan di pencatatan ini** | Design lama sebut SQLite child_process & browser/marketplace di luar scope; header progress/architecture basi; README `POST /v1/mobile-connect` & uid 1000 keliru; email pribadi di progress. **Sudah disinkronkan** di `design-document.md`, `progress.md`, `architecture.md` (+ dokumen ini). README belum disentuh (perbaikan tercatat). Acceptance PRD/design masih unchecked — centang berbasis bukti adalah pekerjaan lanjutan, bukan sekarang. |
-| M-14 Snapshot baca password + mahal + mutasi DOM | **DITERIMA** | `inputValue()` semua input (`:241-246`) tanpa cek `type="password"`; loop ≤150 elemen × beberapa round-trip (`:223-270`); `networkidle` 5s + 400ms (`:282-286`); `data-hadam-ref` mutasi DOM hidup. Masking password = fix kecil aman (prioritas di atas perf). Refactor satu `evaluate` terstruktur = effort sedang. |
+| M-12 E2E bisa sentuh data produksi | **SELESAI** (`f7352f8`) | Helper `scripts/e2e-data-dir.ts`: default temp dir baru, tolak eksplisit path produksi `/data` (termasuk turunannya). Diterapkan ke 9 script e2e; marketplace e2e memulihkan agent-limit awal. |
+| M-13 Dokumen drift | **SELESAI sebagian** | Design lama sebut SQLite child_process & browser/marketplace di luar scope; header progress/architecture basi; README `POST /v1/mobile-connect` & uid 1000 keliru; email pribadi di progress. **Sudah disinkronkan** di `design-document.md`, `progress.md`, `architecture.md` (+ dokumen ini, diperbarui sesi 6). README belum disentuh. Acceptance PRD/design masih unchecked — centang berbasis bukti adalah pekerjaan lanjutan. |
+| M-14 Snapshot baca password + mahal + mutasi DOM | **SELESAI sebagian** (`b4df2c2`, `8b05df7`, `17deb65`) | Masking password: nilai input `type=password` tak pernah dikirim (kini di dalam `page.evaluate` terstruktur). Koleksi elemen kini satu evaluate DOM (bukan locator per-elemen) — sekaligus memperbaiki snapshot 0 elemen di container. Sisa: biaya `networkidle`+400ms dan kecepatan koleksi belum dioptimasi. Bukti NAS: `HEADLESS_BROWSER_PASSWORD_MASK_OK`. |
 
 ## Low
 
@@ -80,17 +80,17 @@ mengganggu perilaku yang diinginkan pemilik.
 
 ## Antrean perbaikan aman (satu commit per fix, buktikan lokal dulu)
 
-Urutan yang disarankan — semuanya opsional atas keputusan pemilik, **tidak dikerjakan di pencatatan ini**:
+Urutan yang disarankan — semuanya opsional atas keputusan pemilik:
 
-1. **Masking password di snapshot browser** (M-14 sebagian) — kecil, tanpa ubah perilaku lain.
-2. **Emit `"error"` Signal** (M-02 sebagian) + `getIceServers` kembalikan ICE Signal.
-3. **Guard `undefined` di provider-visibility** (M-10) + test encode.
-4. **PublishLoop race/timeout + listener cleanup** (M-01).
-5. **E2E guard temp dir** (M-12) — cegah sentuh `/data` produksi.
-6. **Gate `run_script`** (H-02) — default off atau page-context only.
-7. **BrowserContext per-agent + owner check `toolCanUseTab`** (H-03 + L-05).
-8. **`deleteFile/clear` jadi error unavailable** (M-05 sebagian).
-9. **`*.tsbuildinfo` ignore + untrack** (L-06) — mutasi git, butuh instruksi eksplisit.
+**Sudah selesai (sesi 6, HEAD `17deb65`):** item 1 (M-14 masking), 2 (M-02 sebagian), 3 (M-10), 4 (M-01 + fix regresi Effect API), 5 (M-12). M-05 storage nyata selesai di luar antrean awal (item 8 digantikan implementasi nyata, bukan error unavailable).
+
+**Sisa antrean:**
+
+1. **Gate `run_script`** (H-02) — default off atau page-context only.
+2. **BrowserContext per-agent + owner check `toolCanUseTab`** (H-03 + L-05).
+3. **Backpressure `send()` WebRTC** (M-03).
+4. **Seed provider: env-wins + rotasi** (M-04) — dokumentasikan prosedur; jangan paksa HTTPS.
+5. **`*.tsbuildinfo` ignore + untrack** (L-06) — mutasi git, butuh instruksi eksplisit.
 
 Dilarang menggabung item-item di atas jadi satu commit besar. Setiap fix:
 typecheck file terkait + e2e loopback relevan hijau sebelum push (pola
@@ -108,9 +108,10 @@ typecheck file terkait + e2e loopback relevan hijau sebelum push (pola
   penyembunyian; kapabilitas terkait sudah terverifikasi e2e.
 - **M-13**: sebagian drift kini sudah disinkronkan oleh pencatatan ini.
 
-## Status pencatatan (2026-12-07)
+## Status pencatatan (2026-12-07, diperbarui sesi 6)
 
 - Dokumen diperbarui: `design-document.md`, `docs/memory-bank/progress.md`,
-  `docs/memory-bank/architecture.md`, dokumen ini, memori `.opencode/skills/hadam/SKILL.md`.
-- Kode runtime: **tidak diubah**. `git status` hanya dokumen + artefak `tsbuildinfo` lama.
+  `docs/memory-bank/architecture.md`, dokumen ini, memori `.opencode/skills/hadam/SKILL.md` (F-014 + sesi 6).
+- Fix kode sesi 6 (HEAD `17deb65`): M-12, M-14 sebagian, M-10, M-01/M-02 sebagian, M-05, + snapshot evaluate.
+  Bukti NAS: online stabil, `HEADLESS_STORAGE_REAL_OK`, `HEADLESS_BROWSER_PASSWORD_MASK_OK`.
 - Perintah mutasi (rebuild NAS, rotasi, untrack, perubahan approval) tetap butuh konfirmasi pemilik.
