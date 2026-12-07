@@ -34,9 +34,15 @@ export function hiddenProviderAgentIds(agents: readonly AgentSummary[], protocol
   return new Set(agents.filter((agent) => isPeerHiddenProvider(agent.provider, protocol)).map((agent) => agent.id));
 }
 
+// M-10: JSON.stringify(undefined) menghasilkan undefined (bukan string) sehingga
+// JSON.parse melempar SyntaxError. Nilai undefined dari route layanan minimal
+// headless harus menjadi null (nilai JSON sah), bukan 500 encode.
+function toJsonValue(value: unknown): TeamProtocolV1JsonValue {
+  return value === undefined ? null : (JSON.parse(JSON.stringify(value)) as TeamProtocolV1JsonValue);
+}
+
 export function legacyProviderView(value: unknown, hiddenIds: ReadonlySet<string>): TeamProtocolV1JsonValue {
-  const json: TeamProtocolV1JsonValue = JSON.parse(JSON.stringify(value));
-  return project(json, hiddenIds, 1);
+  return project(toJsonValue(value), hiddenIds, 1);
 }
 
 export function hiddenAgentView(
@@ -44,8 +50,7 @@ export function hiddenAgentView(
   hiddenIds: ReadonlySet<string>,
   protocol: 4 | 5 | 6 | 7 | 8,
 ): TeamProtocolV1JsonValue {
-  const json: TeamProtocolV1JsonValue = JSON.parse(JSON.stringify(value));
-  return project(json, hiddenIds, protocol);
+  return project(toJsonValue(value), hiddenIds, protocol);
 }
 
 function project(
