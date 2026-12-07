@@ -239,10 +239,15 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
             "";
           if (!name) name = ((await el.textContent().catch(() => "")) || "").trim().slice(0, 300);
           let value: string | null = null;
-          try {
-            value = await el.inputValue();
-          } catch {
-            value = null;
+          // M-14: jangan pernah kirim nilai input password ke snapshot/model.
+          // (inputValue pada input type=password mengembalikan teks asli.)
+          const inputType = (await el.getAttribute("type").catch(() => null))?.toLowerCase() ?? null;
+          if (inputType !== "password") {
+            try {
+              value = await el.inputValue();
+            } catch {
+              value = null;
+            }
           }
           const disabled = (await el.getAttribute("disabled").catch(() => null)) !== null;
           const checked = (await el.getAttribute("checked").catch(() => null)) !== null;
