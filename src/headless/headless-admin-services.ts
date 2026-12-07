@@ -4,6 +4,13 @@
 // marketplace (menghilangkan "server too old"). Dipakai server-main dan e2e loopback.
 import { join } from "node:path";
 import { Effect } from "effect";
+import type { OpenBotDatabase } from "../backend/openbot-database";
+import type { MailboxStore } from "../backend/mailbox-store";
+import { StorageUsageScanner, StorageUsageService, type StorageUsageSources } from "../backend/storage-usage";
+import { WorkflowRunStore } from "../backend/workflows/workflow-run-store";
+import { WorkflowStore } from "../backend/workflows/workflow-store";
+import { workflowFileOwners } from "../backend/workflows/workflow-file-owners";
+import { WORKFLOW_FOLDERS_FILE, WorkflowFoldersStore } from "../backend/workflow-folders-store";
 import type { CentralAuthManager } from "../main/central-auth-manager";
 import { SkillMarketplaceService } from "../main/skill-marketplace-service";
 import { LocalSkillLibrary } from "../main/local-skill-library";
@@ -27,7 +34,7 @@ export interface HeadlessAdminServices {
   localSkillTools: LocalSkillTools;
   marketplaceAgents: AgentMarketplaceService;
   agentTemplates: AgentTemplateService;
-  /** S3 Files: storage (usage kosong) + library folders nyata. */
+  /** S3 Files: storage nyata (usage/diskUse/delete/clear) bila sources tersedia, else stub valid. */
   storage: unknown;
   libraryFolders: LibraryFoldersService;
   /** C6: batasi jumlah agent (1–500, default 100). */
@@ -45,6 +52,17 @@ export async function buildHeadlessAdminServices(options: {
   agents: AgentService;
   dataDir: string;
   githubFetch?: (url: string, init?: RequestInit) => Promise<Response>;
+  /**
+   * Sumber storage nyata (M-05): database + mailbox + daftar agent dari AgentService.
+   * Bila diberikan, `storage` memakai StorageUsageService upstream (usage/disk/delete/
+   * clear nyata — tidak lagi selalu 0 B). Bila tidak, stub bentuk-valid lama dipakai
+   * (e2e lama tetap jalan).
+   */
+  storageSources?: {
+    database: OpenBotDatabase;
+    mailbox: MailboxStore;
+    channels: AgentService["channels"];
+  };
 }): Promise<HeadlessAdminServices> {
   const { centralAuth, agents, dataDir } = options;
   const listAgents = (): ReturnType<AgentService["listAgents"]> => agents.listAgents();
@@ -77,31 +95,35 @@ export async function buildHeadlessAdminServices(options: {
     centralAuth as never,
   );
 
-  // S3 Files: storage usage yang SAH (scope/agentId/conversationId sesuai permintaan) + library
-  // folders nyata. Bentuk StorageUsage harus valid agar decodeStorageUsage di client tak throw
-  // ("could not load files"). Data file kosong: headless tak menyimpan file pengguna.
-  const storage = {
-    usage: (input: { scope: string; agentId?: string; conversationId?: string; channelId?: string }) =>
-      Effect.succeed({
-        scope: input.scope,
-        agentId: input.agentId ?? null,
-        conversationId: input.conversationId ?? null,
-        ...(input.channelId ? { channelId: input.channelId } : {}),
-        scannedAt: new Date().toISOString(),
-        freeBytes: null,
-        breakdown: [],
-        agents: [],
-        conversations: [],
-        files: [],
-        truncated: false,
-      }),
-    deleteFile: () => Effect.succeed(undefined),
-    clear: () => Effect.succeed(undefined),
-    disk: () => Effect.succeed({ totalBytes: 0, freeBytes: 0 }),
-    diskUse: () => Effect.succeed({ totalBytes: 0, freeBytes: 0, userBytes: 0 }),
-    hostFiles: () => new Set<string>(),
-    invalidate: () => undefined,
-  };
+  // S3 Files: storage nyata bila sources tersedia; fallback stub bentuk-valid.
+  // Bentuk StorageUsage harus valid agar decodeStorageUsage di client tak throw
+  // ("could not load files") — pelajaran F-012. Service upstream menghitung
+  // workspace/attachments/generated/chats/downloads/caches/logs dari disk nyata,
+  // sehingga UI tak lagi menampilkan 0 B padahal sudah ada pekerjaan (M-05).
+  const storage = options.storageSources
+    ? await buildRealStorage(options.storageSources, listAgents, dataDir)
+    : {
+        usage: (input: { scope: string; agentId?: string; conversationId?: string; channelId?: string }) =>
+          Effect.succeed({
+            scope: input.scope,
+            agentId: input.agentId ?? null,
+            conversationId: input.conversationId ?? null,
+            ...(input.channelId ? { channelId: input.channelId } : {}),
+            scannedAt: new Date().toISOString(),
+            freeBytes: null,
+            breakdown: [],
+            agents: [],
+            conversations: [],
+            files: [],
+            truncated: false,
+          }),
+        deleteFile: () => Effect.succeed(undefined),
+        clear: () => Effect.succeed(undefined),
+        disk: () => Effect.succeed({ totalBytes: 0, freeBytes: 0 }),
+        diskUse: () => Effect.succeed({ totalBytes: 0, freeBytes: 0, userBytes: 0 }),
+        hostFiles: () => new Set<string>(),
+        invalidate: () => undefined,
+      };
   const libraryStore = new LibraryFoldersStore(join(dataDir, "library-folders.json"));
   await Effect.runPromise(libraryStore.initialize());
   const libraryFolders = new LibraryFoldersService({
@@ -127,4 +149,64 @@ export async function buildHeadlessAdminServices(options: {
     agentLimit,
     admin: { skills, marketplaceAgents, agentTemplates, agentLimit },
   };
+}
+
+/**
+ * Storage nyata untuk headless (M-05): rakit StorageUsageService upstream dari
+ * database + mailbox headless yang sudah ada. Roots mengikuti konvensi upstream
+ * (database path, downloads di store downloadsRoot, caches/logs di dataDir).
+ * `agents` dibaca saat scan (getter), jadi daftar selalu terkini.
+ * `channelFiles` memakai AgentService.channels bila tersedia.
+ * `libraryFiles` kosong untuk headless (penempatan library mulai dari scan host).
+ */
+async function buildRealStorage(
+  sources: { database: OpenBotDatabase; mailbox: MailboxStore; channels: AgentService["channels"] },
+  listAgents: () => ReturnType<AgentService["listAgents"]>,
+  dataDir: string,
+): Promise<StorageUsageService> {
+  const { database, mailbox, channels } = sources;
+  const workflowFolders = new WorkflowFoldersStore(join(dataDir, WORKFLOW_FOLDERS_FILE));
+  await Effect.runPromise(workflowFolders.initialize());
+  const workflowStore = new WorkflowStore({ database });
+  const workflowRuns = new WorkflowRunStore({ database });
+  const usageSources: StorageUsageSources = {
+    roots: {
+      database: database.path,
+      downloads: join(dataDir, "OpenBot", "Downloads"),
+      caches: ["remote-attachments", "remote-shared-files", "remote-workspace-files"].map((name) => join(dataDir, name)),
+      logs: [
+        join(dataDir, "logs", "remote"),
+        join(dataDir, "logs", "update"),
+        join(dataDir, "logs", "providers"),
+        join(dataDir, "logs", "agents"),
+        join(dataDir, "logs", "main"),
+      ],
+      runtimes: join(dataDir, "provider-runtimes"),
+      data: dataDir,
+    },
+    database: () => database.connection,
+    mailbox: {
+      listStoredFiles: () => mailbox.listStoredFiles(),
+      deleteStoredFile: mailbox.deleteStoredFile.bind(mailbox),
+    },
+    agents: () => listAgents(),
+    channelFiles: (channelId: string) =>
+      channels.store.exists(channelId)
+        ? channels.store.messages(channelId).flatMap((entry) =>
+            (entry.message.attachments ?? []).map((attachment) => ({
+              attachmentId: attachment.id,
+              messageId: entry.id,
+            })),
+          )
+        : null,
+    workflowFiles: () =>
+      workflowFileOwners({
+        outputs: () => workflowRuns.mediaOutputs(),
+        workflows: () => workflowStore.list(),
+        folders: (workflowIds) => workflowFolders.getSnapshot({ workflowIds }),
+      }),
+    // libraryFiles sengaja tidak diisi: storage.usage() tetap menghitung file nyata;
+    // penempatan library (libraryFilesFirst) hanya memprioritaskan urutan file.
+  };
+  return new StorageUsageService(new StorageUsageScanner(usageSources), usageSources);
 }
