@@ -109,6 +109,8 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - Hasil tes #2/#3: **masih gagal** — Files "could not load files"; Marketplace "server offline / openbot too old". Version bump tak menyelesaikan → gate bukan appVersion, tapi fitur 0.85 yang server belum punya.
 - Keputusan: lanjut cherry-pick fix server 0.85 (C4 cleanup → C1 loop guard → C2 attachment → C3 reconnect → C6 agent limit), satu per satu + uji lokal.
 - Sisa: #2/#3 butuh fitur 0.85 (source tersedia di ref); cherry-pick stabilitas jalan paralel.
+- UPDATE (sesi 3): #2 Files FIXED (F-012, storage stub) + #3 FIXED (re-pair setelah 500 diskUse dibersihkan).
+  Cherry-pick C1 loop guard SELESAI di-port (acp-client general detector + key repeatedStepStopped EN; typecheck acp-client bersih, e2e OK).
 
 ### 2026-12-07 - sesi
 - Commit: 20a3ead (S1/S2/S3 skills+marketplace+files), + workflow wiring.
