@@ -43,12 +43,12 @@ Gerbang kapabilitas (`team-api-server.ts`) mengembalikan `false` → klien menyi
 ## 5. Rancangan (fase)
 | Fase | Hasil | Bukti |
 |---|---|---|
-| **S0 Recon** | Petakan konstruktor `AgentMarketplaceService`/`AgentTemplateService`/`LocalSkillLibrary`/`storage` + dependency. | dok ini + catatan. |
-| **S1 Skills** | `SkillMarketplaceService` + `admin.skills`/`skills` di-wire; kapabilitas skills aktif. | e2e list/install. |
-| **S2 Marketplace** | `AgentMarketplaceService` + `AgentTemplateService` (install/preview) di-wire. | e2e install app. |
-| **S3 Files** | `storage` + `libraryFolders` + `agentTasks` di-wire. | e2e read/write file. |
-| **S4 Lifecycle** | `close()`/dispose; file di `/data`; restart tak korup. | log + restart. |
-| **S5 Docs** | update progress/architecture/memori. | commit. |
+| **S0 Recon** | Petakan konstruktor `AgentMarketplaceService`/`AgentTemplateService`/`LocalSkillLibrary`/`storage` + dependency. | ✅ 2026-12-07. |
+| **S1 Skills** | `SkillMarketplaceService` + `admin.skills`/`skills` di-wire; kapabilitas skills aktif. | ✅ **Terbukti** (`headless-skills-marketplace-e2e.ts`: skills-admin/github-skills/skill-library true). |
+| **S2 Marketplace** | `AgentMarketplaceService` + `AgentTemplateService` (install/preview) di-wire. | ✅ **Terbukti** (agent-install-v1 true). |
+| **S3 Files** | `storage` (usage kosong) + `libraryFolders` (LibraryFoldersStore nyata) + `agentTasks` di-wire. | ✅ **Terbukti** (storage-user-files/library-folders/agent-thread-files true). `storage-workflow-files` butuh `workflows` (design terpisah). |
+| **S4 Lifecycle** | `close()`/dispose; file di `/data`; restart tak korup. | ⏳ (library store file di /data; dispose via proses). |
+| **S5 Docs** | update progress/architecture/memori. | ✅ commit. |
 
 ## 6. Perubahan file (perkiraan)
 | File | Perubahan |

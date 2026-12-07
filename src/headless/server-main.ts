@@ -14,6 +14,7 @@ import { RemoteWorkflowError } from "../main/remote-service-effects";
 import { isFinalClientError } from "../main/central-auth-manager";
 import { NodeTeamWebRtcBridge } from "./node-team-webrtc-bridge";
 import { HeadlessBrowserHost } from "./headless-browser-host";
+import { buildHeadlessAdminServices } from "./headless-admin-services";
 import { createHeadlessCentralAuthManager } from "./account-access";
 import { createControlServer, type ControlServer } from "./control-server";
 import { createHostStub } from "./host-stub";
@@ -222,12 +223,20 @@ async function buildStack(): Promise<Stack> {
   const centralAuth = createHeadlessCentralAuthManager({ confirmSessionAtStart: false });
   await Effect.runPromise(centralAuth.initialize());
 
+  // S1/S2/S3: skills + marketplace + files (aktifkan kapabilitas, hilangkan "server too old").
+  const adminServices = await buildHeadlessAdminServices({ centralAuth, agents, dataDir: dir });
+
   const api = new TeamApiServer({
     store: teamStore,
     agents: agents as never,
     mailbox: mailbox as never,
     browser: browserDep,
     hiddenAgents: agents as never,
+    skills: adminServices.skills as never,
+    agentTasks: agents as never,
+    storage: adminServices.storage as never,
+    libraryFolders: adminServices.libraryFolders as never,
+    admin: adminServices.admin as never,
     appVersion: VERSION,
   });
   const localApiPort = await Effect.runPromise(api.start());
