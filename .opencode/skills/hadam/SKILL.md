@@ -111,6 +111,9 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - Sisa: #2/#3 butuh fitur 0.85 (source tersedia di ref); cherry-pick stabilitas jalan paralel.
 - UPDATE (sesi 3): #2 Files FIXED (F-012, storage stub) + #3 FIXED (re-pair setelah 500 diskUse dibersihkan).
   Cherry-pick C1 loop guard SELESAI di-port (acp-client general detector + key repeatedStepStopped EN; typecheck acp-client bersih, e2e OK).
+- Cherry-pick C2 SELESAI (slice draft keep/expiry 24h + sweep + draft hold; welcome/lane/generation hunks DITINGGALKAN sebagai fitur terpisah). e2e OK.
+- Cherry-pick C3 DILEWATI (keputusan user): fix reconnect 0.85 ada di client `packages/team-client`, bukan server;
+  headless sudah tertangani lokal (F-008 ICE grace, F-009 connected-on-rpc+events, publishLoop reconnect). Port C3 = risiko tanpa manfaat terukur.
 
 ### 2026-12-07 - sesi
 - Commit: 20a3ead (S1/S2/S3 skills+marketplace+files), + workflow wiring.
