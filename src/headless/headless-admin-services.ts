@@ -11,6 +11,8 @@ import { githubSkillSource } from "../main/github-skill-source";
 import { AgentMarketplaceService } from "../main/agent-marketplace-service";
 import { AgentTemplateService } from "../main/agent-template-service";
 import { LibraryFoldersService } from "../main/library-folders-service";
+import { localSkillTools } from "../main/local-skill-tools";
+import type { LocalSkillTools } from "../backend/agent/skill-tools";
 import { LibraryFoldersStore } from "../backend/library-folders-store";
 import {
   type HostAgentLimitSetting,
@@ -21,6 +23,8 @@ import type { AgentService } from "../backend/agent-service";
 
 export interface HeadlessAdminServices {
   skills: SkillMarketplaceService;
+  /** Tool agent create_skill/list_local_skills/... yang diikat ke library yang sama. */
+  localSkillTools: LocalSkillTools;
   marketplaceAgents: AgentMarketplaceService;
   agentTemplates: AgentTemplateService;
   /** S3 Files: storage (usage kosong) + library folders nyata. */
@@ -115,6 +119,7 @@ export async function buildHeadlessAdminServices(options: {
 
   return {
     skills,
+    localSkillTools: localSkillTools(skills),
     marketplaceAgents,
     agentTemplates,
     storage,

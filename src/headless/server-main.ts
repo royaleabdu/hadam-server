@@ -22,6 +22,7 @@ import { createHostStub } from "./host-stub";
 import { createHeadlessSecretStorage, SECRET_STORAGE_KEY_FILE } from "./secret-storage";
 import { CustomProviderStore } from "../main/custom-provider-store";
 import { ProviderCredentialStore } from "../main/provider-credential-store";
+import type { LocalSkillTools } from "../backend/agent/skill-tools";
 import type { ApprovalAutomationPolicy } from "../backend/agent/approval-automation";
 import { HttpError } from "../main/team-api/http-error";
 import { sourceText } from "@openbot/i18n/source";
@@ -201,12 +202,17 @@ async function buildStack(): Promise<Stack> {
   const browser = headlessBrowserEnabled ? new HeadlessBrowserHost({ maxTabs: 2 }) : null;
   const browserDep = (browser ?? makeHeadlessBrowser()) as never;
 
+  let headlessLocalSkillTools: LocalSkillTools | undefined;
   const agents = new AgentService({
     store,
     mailbox,
     browser: browserDep,
     credentials: credentials as never,
     approvalAutomation,
+    localSkillTools: () => {
+      if (!headlessLocalSkillTools) throw new Error("Local skill tools are not ready yet.");
+      return headlessLocalSkillTools;
+    },
     ...(process.env.HADAM_DEFAULT_PROVIDER ? { preferredProvider: process.env.HADAM_DEFAULT_PROVIDER as never } : {}),
     ...(process.env.HADAM_DEFAULT_MODEL ? { preferredModel: process.env.HADAM_DEFAULT_MODEL as never } : {}),
   });
@@ -227,6 +233,7 @@ async function buildStack(): Promise<Stack> {
 
   // S1/S2/S3: skills + marketplace + files (aktifkan kapabilitas, hilangkan "server too old").
   const adminServices = await buildHeadlessAdminServices({ centralAuth, agents, dataDir: dir });
+  headlessLocalSkillTools = adminServices.localSkillTools;
   // Workflow (opsi B): aktifkan kapabilitas workflow.
   const workflows = await buildHeadlessWorkflows({ agents, mailbox, database });
 

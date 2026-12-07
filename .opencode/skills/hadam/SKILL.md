@@ -88,8 +88,16 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | F-010 | Browser headless (opsi B) -32603 lalu snapshot kosong | tool browser OpenBot dibacking stub; lalu accessibility snapshot kosong; page.evaluate(COLLECT_SCRIPT) string undefined | HeadlessBrowserHost (Playwright/Chromium) + snapshot DOM async (text via body.innerText, elements via COLLECT_ELEMENTS_SCRIPT) + surface TeamApiBrowser | resolved (F1/F2) | browser | src/headless/headless-browser-host.ts | 1x (2026-12-05) |
 | F-011 | Skills/Files "server too old" + install marketplace gagal | TeamApiServer headless tanpa opsi skills/admin.skills/marketplaceAgents/agentTemplates/storage/libraryFolders/agentTasks → kapabilitas false | buildHeadlessAdminServices (skills+marketplace+templates+storage+libraryFolders) di-wire; e2e loopback buktikan kapabilitas true | resolved (S1/S2/S3) | team-api | src/headless/headless-admin-services.ts | 1x (2026-12-07) |
 | F-012 | Files "could not load files" (client 0.85) + "Invalid admin count" 500 | stub `storage.usage` bentuk salah (tanpa scope/agentId/dll) → decodeStorageUsage client throw; stub `diskUse` tanpa `userBytes` → admin.response encode "Invalid admin count" 500 (routeStorage) | usage echo scope/agentId + array kosong + scannedAt; diskUse `{totalBytes,freeBytes,userBytes}`; e2e `STORAGE_USAGE_OK`+`STORAGE_DISK_ENCODE_OK true` | resolved | storage | src/headless/headless-admin-services.ts | 1x (2026-12-07) |
+| F-013 | Tool agent `create_skill`/`list_local_skills` offline; skill file ada tapi tidak terdaftar | `server-main.ts` membuat AgentService tanpa opsi `localSkillTools`; router melempar "Local skill tools are unavailable." dan `read_agent` mencatat `skillsError`. File workspace saja tidak masuk `LocalSkillLibrary` | getter late-binding `localSkillTools` diteruskan ke AgentService dan diisi dari `buildHeadlessAdminServices().localSkillTools`; e2e `headless-skill-tools-e2e.ts` buktikan create/list/installed | resolved | skill-tools | src/headless/server-main.ts, src/headless/headless-admin-services.ts | 1x (2026-12-07) |
 
 ## 5. Catatan sesi
+
+### 2026-12-07 - sesi (4)
+- Bug user: install skill IIR selesai di file workspace, tetapi agent melaporkan library skill offline dan skill tidak muncul di daftar aktif.
+- Akar: AgentService headless tidak menerima `localSkillTools`; router menolak semua local skill tools. Bukan masalah file `SKILL.md`.
+- Fix: late-binding getter di `server-main.ts` + `localSkillTools` pada `HeadlessAdminServices`.
+- Bukti lokal: `scripts/headless-skill-tools-e2e.ts` → `CREATE_SKILL local-skill-...`, `LIST_LOCAL_SKILLS 1`, `INSTALLED ["issuer-intelligence"]`, `HEADLESS_SKILL_TOOLS_OK`; typecheck file terkait bersih; e2e kapabilitas lama tetap `SKILLS_MARKETPLACE_OK`.
+- Sisa: rebuild NAS lalu minta agent menjalankan `create_skill` dari folder yang sudah ada (atau `list_local_skills` dulu) untuk mendaftarkan IIR.
 
 ### 2026-12-07 - sesi (3)
 - Commit: (fix #2) storage.usage headless dikembalikan bentuk StorageUsage SAH.
