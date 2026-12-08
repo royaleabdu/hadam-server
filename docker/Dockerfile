@@ -28,6 +28,9 @@ COPY packages ./packages
 RUN bun install --frozen-lockfile
 
 COPY tsconfig.json tsconfig.base.json tsconfig.node.json ./
+# provider-runtime-manager mengimpor lock runtime dari root repo (Slice B) — tanpa
+# salinan ini container crash-loop "Cannot find module ...native-runtime.lock.json".
+COPY native-runtime.lock.json ./
 COPY src ./src
 COPY scripts ./scripts
 COPY resources ./resources
