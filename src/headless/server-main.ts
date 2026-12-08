@@ -20,7 +20,7 @@ import { createHeadlessCentralAuthManager } from "./account-access";
 import { createControlServer, type ControlServer } from "./control-server";
 import { createHostStub } from "./host-stub";
 import { createHeadlessSecretStorage, SECRET_STORAGE_KEY_FILE } from "./secret-storage";
-import { isHostSignalEvent, shouldRestartPublish, waitForHostSignal, type SignalOutcome } from "./signal-watch";
+import { isHostSignalEvent, shouldRestartPublish, startFiberRestart, waitForHostSignal, type SignalOutcome } from "./signal-watch";
 import { CustomProviderStore } from "../main/custom-provider-store";
 import { ProviderCredentialStore } from "../main/provider-credential-store";
 import type { LocalSkillTools } from "../backend/agent/skill-tools";
@@ -330,7 +330,7 @@ async function publishLoop(stack: Stack): Promise<void> {
       continue;
     }
     recoveryFailed = false;
-    let startFiberEnded = false;
+    let startFiberFailed = false;
     const fiber = Effect.runFork(
       gateway.start({ hostId, signalUrl: bootstrap.signalUrl, ticket: bootstrap.ticket, localApiPort: stack.localApiPort }),
     );
@@ -341,9 +341,11 @@ async function publishLoop(stack: Stack): Promise<void> {
             ? Effect.sync(() => logger.warn(`Signal gateway fiber ended: ${String(exit)}`))
             : Effect.void,
         ),
-        Effect.tap(() =>
+        // Fiber start yang selesai SUKSES adalah jalur normal (start selesai begitu
+        // Signal ready); hanya kegagalan yang boleh memicu restart publish.
+        Effect.tap((exit) =>
           Effect.sync(() => {
-            startFiberEnded = true;
+            startFiberFailed = startFiberRestart(Exit.isFailure(exit));
           }),
         ),
         Effect.ignore,
@@ -354,16 +356,16 @@ async function publishLoop(stack: Stack): Promise<void> {
       logger.info("Host is online on Signal.");
       // Setelah online, JANGAN stop/start pada signal event pertama: gateway
       // men-recover close/move sendiri dan peer WebRTC tetap terhubung.
-      // Loop jaga hanya memeriksa kegagalan total recovery / fiber start mati.
-      while (!shouldRestartPublish({ online: true, recoveryFailed, startFiberEnded })) {
+      // Loop jaga hanya memeriksa kegagalan total recovery / kegagalan fiber start.
+      while (!shouldRestartPublish({ online: true, recoveryFailed, startFiberFailed })) {
         await waitForHostSignal(bridge, hostId, PUBLISH_WATCH_POLL_MS);
       }
-      logger.warn("Signal publish restarting (recovery failed or start fiber ended).");
+      logger.warn("Signal publish restarting (recovery failed or start fiber failed).");
     } else {
       logger.warn(`Signal did not become ready (${outcome}). Reconnecting.`);
     }
     // Restart publish hanya dari titik ini (belum ready / recovery gagal total /
-    // fiber start mati) — paritas desktop publishLocalServer fase error.
+    // fiber start gagal) — paritas desktop publishLocalServer fase error.
     await Effect.runPromise(gateway.stop().pipe(Effect.ignore));
     await new Promise((resolve) => setTimeout(resolve, RECONNECT_DELAY_MS));
   }

@@ -63,14 +63,24 @@ export function waitForHostSignal(
 /**
  * Keputusan publishLoop setelah host online: restart publish HANYA bila recovery
  * internal gateway dinyatakan gagal total (onSignalRecoveryFailure) atau fiber
- * gateway.start mati. Signal close/ready/error biasa setelah online BUKAN alasan
+ * gateway.start GAGAL. Signal close/ready/error biasa setelah online BUKAN alasan
  * restart — gateway men-recover sendiri tanpa memutus peer.
+ *
+ * Fiber start yang SELESAI SUKSES adalah jalur normal: `gateway.start` selesai
+ * begitu Signal ready (join connecting fiber), dan lifecycle sesudahnya hidup di
+ * event handler gateway. Menandai sukses sebagai "fiber mati" membuat publishLoop
+ * flap stop/start terus-menerus.
  */
 export function shouldRestartPublish(input: {
   online: boolean;
   recoveryFailed: boolean;
-  startFiberEnded: boolean;
+  startFiberFailed: boolean;
 }): boolean {
-  if (input.recoveryFailed || input.startFiberEnded) return true;
+  if (input.recoveryFailed || input.startFiberFailed) return true;
   return false;
+}
+
+/** Restart hanya bila fiber start berakhir GAGAL — sukses adalah penyelesaian normal. */
+export function startFiberRestart(exitIsFailure: boolean): boolean {
+  return exitIsFailure;
 }
