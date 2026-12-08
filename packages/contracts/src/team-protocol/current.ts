@@ -325,6 +325,7 @@ import { WORKFLOWS_SUNRA_CAPABILITY } from "./workflows-sunra-v1";
 import { WORKFLOWS_CAPABILITY } from "./workflows-v1";
 import { WORKSPACE_DIRECTORY_CAPABILITY } from "./workspace-directory-v1";
 import { WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY } from "./workspace-only-process-limit-v1";
+import { FILE_REQUEST_ID_CAPABILITY } from "./webrtc-framing";
 
 export const TEAM_SEMANTIC_TAGS_CAPABILITY = "installed-skills";
 export const TEAM_AGENT_ACTIVITY_CAPABILITY = "agent-activity";
@@ -957,6 +958,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [EMAIL_TEMPLATES_CAPABILITY, V10],
   [USER_ANSWER_TURN_CAPABILITY, V10],
   [AGENT_VOICES_CAPABILITY, V10],
+  [FILE_REQUEST_ID_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

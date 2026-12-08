@@ -94,6 +94,7 @@ import {
   decodeTeamProtocolV2EventFrame,
   decodeTeamProtocolV2RpcFrame,
   encodeTeamProtocolV2Frame,
+  FILE_REQUEST_ID_CAPABILITY,
   type TeamProtocolV2AuthFrame,
   type TeamProtocolV2Json,
   type TeamProtocolV2RpcFrame,
@@ -699,7 +700,7 @@ export class TeamWebRtcHostPeer {
           cause: new GatewayError(400, "unsupported_operation", "The Team API operation is not supported."),
         });
       }
-      const result = yield* this.#dispatchHttpEffect(request.payload);
+      const result = yield* this.#dispatchHttpEffect(request.payload, request.requestId);
       return yield* remoteDecode(() =>
         decodeTeamProtocolV2RpcFrame({ version: 2, type: "response", requestId: request.requestId, result }),
       );
@@ -734,6 +735,7 @@ export class TeamWebRtcHostPeer {
   readonly #dispatchHttpEffect = Effect.fn("TeamHostPeer.dispatchHttp")(function* (
     this: TeamWebRtcHostPeer,
     input: HttpRequestPayload,
+    requestId: string,
   ): Effect.fn.Return<TeamProtocolV2Json, RemoteWorkflowError, HostPeerTransport> {
     if (!this.#localApiPort || !this.#localSessionToken)
       return yield* new RemoteWorkflowError({
@@ -774,6 +776,7 @@ export class TeamWebRtcHostPeer {
     const request = {
       url,
       peerId,
+      requestId,
       peerCapabilities,
       protocol,
       preserveSemanticTags: supportsTeamSemanticTags(peerCapabilities),
@@ -792,10 +795,18 @@ export class TeamWebRtcHostPeer {
     {
       url,
       peerId,
+      requestId,
       peerCapabilities,
       protocol,
       preserveSemanticTags,
-    }: { url: URL; peerId: string; peerCapabilities: Set<string>; protocol: number; preserveSemanticTags: boolean },
+    }: {
+      url: URL;
+      peerId: string;
+      requestId: string;
+      peerCapabilities: Set<string>;
+      protocol: number;
+      preserveSemanticTags: boolean;
+    },
     uploaded: ReceivedWebRtcFile | null,
   ): Effect.fn.Return<TeamProtocolV2Json, RemoteWorkflowError, HostPeerTransport> {
     const sideRoute = teamSideRouteCodec(input.path);
@@ -890,6 +901,10 @@ export class TeamWebRtcHostPeer {
               mimeType: contentType || "application/octet-stream",
               body: response.body ?? [],
               expectedSize: declaredContentLength(response.headers.get("content-length")),
+              requestId:
+                protocol >= TEAM_PROTOCOL_V10 && peerCapabilities.has(FILE_REQUEST_ID_CAPABILITY)
+                  ? requestId
+                  : undefined,
             });
             return {
               status: response.status,
