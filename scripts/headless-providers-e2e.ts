@@ -26,9 +26,9 @@ import { HermesInstaller } from "../src/main/hermes-installer";
 import { toProviderRuntimeFailure } from "../src/main/provider-runtime-effects";
 import { isManagedToolRuntime } from "@openbot/contracts/agent-providers";
 import { createHeadlessSecretStorage } from "../src/headless/secret-storage";
-import { PROVIDERS_ADMIN_CAPABILITY, PROVIDERS_ADMIN_ROUTES } from "@openbot/contracts/team-protocol/providers-v1";
+import { PROVIDERS_ADMIN_CAPABILITY } from "@openbot/contracts/team-protocol/providers-v1";
 import { PROVIDERS_RUNTIMES_V2_CAPABILITY } from "@openbot/contracts/team-protocol/providers-v2";
-import { PROVIDERS_V8_CAPABILITY } from "@openbot/contracts/team-protocol/providers-v8";
+import { PROVIDERS_V8_CAPABILITY, PROVIDERS_V8_ROUTES } from "@openbot/contracts/team-protocol/providers-v8";
 import { PROVIDER_USE_CAPABILITY } from "@openbot/contracts/team-protocol/provider-use-v1";
 import { CUSTOM_PROVIDER_EDIT_CAPABILITY, CUSTOM_PROVIDER_EDIT_ROUTES } from "@openbot/contracts/team-protocol/custom-provider-edit-v1";
 import { e2eDataDir } from "./e2e-data-dir";
@@ -66,6 +66,10 @@ async function main(): Promise<void> {
   const hermesInstaller = new HermesInstaller({
     downloadRoot: providerDownloads,
     refreshProvider: () => agentsRef.refreshProvider("hermes"),
+    // Paksa linux di e2e: installer hanya didukung darwin/linux — di Windows lokal
+    // status() selalu undefined dan asersi Download tidak bisa dibuktikan. Target
+    // produksi headless adalah Linux (container NAS), jadi linux adalah platform uji yang benar.
+    platform: "linux",
   });
   const providerRuntimes = new ProviderRuntimeManager({
     isProviderOn: (provider) => !providerUse.off().includes(provider),
@@ -99,6 +103,14 @@ async function main(): Promise<void> {
   });
   agentsRef = agents;
   await Effect.runPromise(agents.initialize());
+  // Tiru server-main Slice B+: tanpa ini status Hermes undefined (tombol Download hilang).
+  const trackHermes = (): void => {
+    hermesInstaller.setProvider(agents.getStatus().providers?.find((provider) => provider.id === "hermes"));
+  };
+  trackHermes();
+  agents.on("event", (event) => {
+    if (event.type === "status") trackHermes();
+  });
 
   const teamStore = new TeamStore(join(dir, TEAM_STORE_FILE));
   await Effect.runPromise(teamStore.initialize());
@@ -190,16 +202,22 @@ async function main(): Promise<void> {
   console.log(`CAP_PROVIDERS_V9 ok=${capV9Ok}`);
 
   // runtimes/status 200 dengan snapshot nyata (bukan 400 providersUnsupported).
-  const runtimes = await post(PROVIDERS_ADMIN_ROUTES.runtimesStatus);
+  // Hermes harus berstatus not-downloaded: itulah yang memunculkan tombol Download
+  // di APK. Tanpa hermesInstaller.setProvider dari status service (Slice B+),
+  // status Hermes selalu undefined dan tombol tidak pernah muncul. Route V8 dipakai
+  // karena wire V1 hanya memuat empat provider tetap (tanpa installer providers).
+  const runtimes = await post(PROVIDERS_V8_ROUTES.runtimesStatus);
   const runtimesOk = runtimes.status === 200;
   console.log(`RUNTIMES_STATUS status=${runtimes.status} ok=${runtimesOk}`);
+  const hermesShown = runtimes.text.includes("hermes") && runtimes.text.includes("not-downloaded");
+  console.log(`HERMES_DOWNLOADABLE ok=${hermesShown}`);
 
   // custom list 200 (kosong sah — belum ada custom provider yang disimpan e2e).
   const custom = await post(CUSTOM_PROVIDER_EDIT_ROUTES.customList);
   const customOk = custom.status === 200;
   console.log(`CUSTOM_LIST status=${custom.status} ok=${customOk}`);
 
-  const ok = capV9Ok && runtimesOk && customOk;
+  const ok = capV9Ok && runtimesOk && hermesShown && customOk;
   console.log(ok ? "HEADLESS_PROVIDERS_OK" : "HEADLESS_PROVIDERS_UNEXPECTED");
 
   await Effect.runPromise(api.stop()).catch(() => undefined);
