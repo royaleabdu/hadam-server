@@ -26,7 +26,6 @@ import {
   SIDEBAR_PINS_CAPABILITY,
   SIDEBAR_PINS_ROUTES,
 } from "@openbot/contracts/team-protocol/sidebar-pins-v1";
-import { SidebarPinStore } from "../src/main/sidebar-pin-store";
 import { e2eDataDir } from "./e2e-data-dir";
 
 function makeStub(): unknown {
@@ -62,8 +61,6 @@ async function main(): Promise<void> {
 
   const centralAuth = createHeadlessCentralAuthManager({ confirmSessionAtStart: false });
   await Effect.runPromise(centralAuth.initialize());
-  const sidebarPins = new SidebarPinStore(join(dir, "openbot-sidebar-pins-v1.json"));
-  await Effect.runPromise(sidebarPins.load());
   const adminServices = await buildHeadlessAdminServices({
     centralAuth,
     agents,
@@ -72,6 +69,8 @@ async function main(): Promise<void> {
   });
 
   // Tiru wiring server-main.ts pasca-fix: folders/channelFolders di admin, sidebarLayout nyata.
+  // sidebarPins dari BUILDER (bukan konstruksi manual): hijau di sini berarti terpasang
+  // pada jalur produksi buildStack — regresi Slice A (C11b) bila wiring-nya hilang.
   const api = new TeamApiServer({
     store: teamStore,
     agents: agents as never,
@@ -84,7 +83,7 @@ async function main(): Promise<void> {
     storage: adminServices.storage as never,
     libraryFolders: adminServices.libraryFolders as never,
     sidebarLayout: adminServices.sidebarLayout as never,
-    sidebarPins: sidebarPins as never,
+    sidebarPins: adminServices.sidebarPins as never,
     admin: adminServices.admin as never,
     appVersion: "0.0.0",
   });
