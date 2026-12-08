@@ -78,6 +78,7 @@ export const messages = defineMessages("error.team", {
   "error.team.chatColorsUnsupported": "Chat colors are not supported by this connection.",
   "error.team.routineRunPlaceUnsupported": "This connection cannot change where a routine runs.",
   "error.team.routinePauseReasonsUnsupported": "This connection cannot show why a routine is paused.",
+  "error.team.routineCheckScriptsUnsupported": "Routine check scripts are not supported by this connection.",
   "error.team.activeQueuesUnsupported": "This connection cannot show the queues of all agents.",
   "error.team.routinesOnceUnsupported": "This connection cannot save routines that run once.",
   "error.team.routineRunCommandUnsupported": "This connection cannot give the run command of a routine.",

@@ -325,6 +325,7 @@ import {
   quietTeammateTurnDelivery,
 } from "./agent/routine-quiet-runs";
 import { type RoutineMutationOptions, RoutineScheduler, toRoutineOperationFailed } from "./agent/routine-scheduler";
+import { runRoutineCheckScript } from "./agent/routine-check-script";
 import { localTimezone } from "./agent/routine-tools";
 import { buildRuntimeSnapshot } from "./agent/runtime-snapshot";
 import type { ScreenCaptureHost } from "./agent/screen-capture";
@@ -960,6 +961,21 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         waitThread: (agentId, taskId) => this.#tasks.waitThread(agentId, taskId),
         queueHold: (agentId, taskId) =>
           taskId === null ? this.#drain.ownChatHold(agentId) : this.#drain.taskHold(agentId, taskId),
+        checkScriptSkips: (run, checkScript) => {
+          const agent = this.listAgents().find((entry) => entry.id === run.agentId);
+          if (!agent) return Effect.succeed(false);
+          return runRoutineCheckScript({
+            agent,
+            sharedRoot: this.#store.sharedRoot,
+            checkScript,
+            routineId: run.routineId,
+            scheduledFor: run.scheduledFor,
+          }).pipe(Effect.map((outcome) => outcome === "skip"));
+        },
+        forkRun: (run) => {
+          if (this.#scope.state._tag === "Closed") return;
+          Effect.runFork(run.pipe(Effect.forkIn(this.#scope, { startImmediately: true })));
+        },
         routineDeleted: (agentId, routineId) => {
           const keys = options.agentApiKeys;
           const removeKey = keys ? removeWebhookSecretKey(keys, agentId, routineId) : Effect.void;

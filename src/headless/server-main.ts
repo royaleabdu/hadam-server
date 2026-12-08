@@ -263,6 +263,8 @@ async function buildStack(): Promise<Stack> {
     hiddenAgents: agents as never,
     skills: adminServices.skills as never,
     agentTasks: agents as never,
+    // C10: tanpa ini kapabilitas routine-check-scripts-v1 (dan run-place/pause-reasons) mati di headless.
+    routineRunPlaces: agents.routineRecords as never,
     storage: adminServices.storage as never,
     libraryFolders: adminServices.libraryFolders as never,
     // Folder sidebar nyata: tanpa ini mutate sidebar membalas 503 unavailable.
