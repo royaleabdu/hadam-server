@@ -29,6 +29,8 @@ import { HermesInstaller } from "../main/hermes-installer";
 import { isManagedToolRuntime } from "@openbot/contracts/agent-providers";
 import { buildHeadlessProviderAdmin, headlessProviderServiceOptions } from "./headless-provider-admin";
 import { buildHeadlessAppsServices } from "./headless-apps-services";
+import { buildHeadlessMcpServices } from "./headless-mcp-services";
+import { mcpSignInSharedWithOthers } from "../main/team-api/mcp-member-access";
 import { toProviderRuntimeFailure } from "../main/provider-runtime-effects";
 import type { LocalSkillTools } from "../backend/agent/skill-tools";
 import type { ApprovalAutomationPolicy } from "../backend/agent/approval-automation";
@@ -114,6 +116,7 @@ interface Stack {
   workflows: import("../backend/workflows/workflows").WorkflowsHandle;
   providerRuntimes: ProviderRuntimeManager;
   apps: import("./headless-apps-services").HeadlessAppsServices;
+  mcp: import("./headless-mcp-services").HeadlessMcpServices;
 }
 
 async function fetchCustomModels(baseUrl: string, apiKey: string | null): Promise<{ id: string; name: string }[]> {
@@ -220,6 +223,13 @@ async function buildStack(): Promise<Stack> {
 
   let headlessLocalSkillTools: LocalSkillTools | undefined;
   let headlessContextCompactionSize: ((provider: string) => number | null) | undefined;
+  let headlessMcpAccess: ((mcpServerId: string, agentId: string | null) => boolean) | undefined;
+  let headlessMcpServerOwners:
+    | {
+        added: (mcpServerId: string, personId: string) => Effect.Effect<void, { readonly cause: unknown }>;
+        removed: (mcpServerId: string) => Effect.Effect<void, { readonly cause: unknown }>;
+      }
+    | undefined;
   // Slice B: provider runtimes dibangun SEBELUM AgentService karena service menarik
   // offProviders/bundledExecutables darinya saat konstruksi; callback updateRuntime
   // menunjuk balik ke service lewat late binding `agents` (pola yang sama seperti
@@ -266,6 +276,13 @@ async function buildStack(): Promise<Stack> {
     localSkillTools: () => {
       if (!headlessLocalSkillTools) throw new Error("Local skill tools are not ready yet.");
       return headlessLocalSkillTools;
+    },
+    mcpAgentAccess: (mcpServerId, agentId) => headlessMcpAccess?.(mcpServerId, agentId) ?? true,
+    mcpServerOwners: {
+      added: (mcpServerId, personId) =>
+        headlessMcpServerOwners ? headlessMcpServerOwners.added(mcpServerId, personId) : Effect.void,
+      removed: (mcpServerId) =>
+        headlessMcpServerOwners ? headlessMcpServerOwners.removed(mcpServerId) : Effect.void,
     },
     ...(process.env.HADAM_DEFAULT_PROVIDER ? { preferredProvider: process.env.HADAM_DEFAULT_PROVIDER as never } : {}),
     ...(process.env.HADAM_DEFAULT_MODEL ? { preferredModel: process.env.HADAM_DEFAULT_MODEL as never } : {}),
@@ -321,6 +338,21 @@ async function buildStack(): Promise<Stack> {
     sidebarLayout: adminServices.sidebarLayout,
     dataDir: dir,
   });
+  // MCP parity: tanpa mcpServers/mcpAccess/mcpSignIns, kapabilitas MCP mati di
+  // headless dan APK tidak bisa list/save/test MCP server (ratusan plugin katalog
+  // tidak bisa dipasang dari APK). Sign-in relay tetap slice terpisah.
+  const mcpServices = await buildHeadlessMcpServices({ services: agents, browser: browserDep, dataDir: dir });
+  headlessMcpAccess = (mcpServerId, agentId) => mcpServices.allowsAgent(mcpServerId, agentId);
+  headlessMcpServerOwners = {
+    added: (mcpServerId, personId) =>
+      mcpSignInSharedWithOthers(agents.listMcpServers(), mcpServerId, (id) =>
+        mcpServices.mcpServerOwners.addedBy(id, personId),
+      )
+        ? Effect.void
+        : mcpServices.mcpServerOwners.add(mcpServerId, personId),
+    removed: (mcpServerId) =>
+      mcpServices.mcpServerOwners.remove(mcpServerId).pipe(Effect.andThen(mcpServices.mcpAccess.remove(mcpServerId))),
+  };
   headlessLocalSkillTools = adminServices.localSkillTools;
   headlessContextCompactionSize = adminServices.contextCompactionSize;
   // Workflow (opsi B): aktifkan kapabilitas workflow.
@@ -350,12 +382,16 @@ async function buildStack(): Promise<Stack> {
     // menampilkan blocked.update untuk bagian Apps.
     connectors: appsServices.connectors as never,
     pluginCatalogLoaded: appsServices.pluginCatalogLoaded,
+    mcpServers: mcpServices.mcpServers as never,
+    mcpServerOwners: mcpServices.mcpServerOwners as never,
+    mcpAccess: mcpServices.mcpAccess as never,
+    mcpSignIns: mcpServices.mcpSignIns as never,
     workflows: workflows as never,
     admin: adminServices.admin as never,
     appVersion: VERSION,
   });
   const localApiPort = await Effect.runPromise(api.start());
-  return { centralAuth, teamStore, api, localApiPort, identity, browser, workflows, providerRuntimes, apps: appsServices };
+  return { centralAuth, teamStore, api, localApiPort, identity, browser, workflows, providerRuntimes, apps: appsServices, mcp: mcpServices };
 }
 
 async function ensureRegistered(stack: Stack): Promise<void> {
@@ -490,6 +526,7 @@ async function main(): Promise<void> {
     tasks.push(Effect.runPromise(stack.workflows.close()));
     tasks.push(Effect.runPromise(stack.providerRuntimes.stop()));
     tasks.push(stack.apps.stop());
+    tasks.push(stack.mcp.close());
     void Promise.allSettled(tasks).finally(() => process.exit(0));
   };
   process.once("SIGTERM", shutdown);
