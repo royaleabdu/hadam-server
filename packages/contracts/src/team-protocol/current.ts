@@ -218,6 +218,7 @@ import { ANDROID_PUSH_NOTIFICATIONS_CAPABILITY } from "./push-notifications-andr
 import { PUSH_NOTIFICATIONS_CAPABILITY } from "./push-notifications-v1";
 import { TEAM_QUEUE_EDIT_CAPABILITY } from "./queue-edit-v1";
 import { QUEUE_HOLD_CAPABILITY, QUEUE_HOLD_SIGN_IN_CAPABILITY } from "./queue-hold-v1";
+import { QUEUE_WELCOME_CAPABILITY } from "./queue-welcome-v1";
 import { QUIET_TURN_CAPABILITY } from "./quiet-turn-v1";
 import { TEAM_REASONING_EFFORTS_CAPABILITY } from "./reasoning-efforts-v1";
 import { REMOTE_CHAT_CONTENT_CAPABILITY } from "./remote-chat-content-v1";
@@ -962,6 +963,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [FILE_REQUEST_ID_CAPABILITY, V10],
   [SIDEBAR_FOLDER_PINS_CAPABILITY, V10],
   [CONTEXT_COMPACTION_SIZES_CAPABILITY, V10],
+  [QUEUE_WELCOME_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);
@@ -990,9 +992,7 @@ export function isConversationUnreadRoute(method: string, path: string): boolean
   );
 }
 
-export function isQueueSnapshotRoute(method: string, path: string): boolean {
-  return method === "GET" && /^\/v1\/agents\/[^/]+\/queue$/u.test(new URL(path, "http://openbot.invalid").pathname);
-}
+export { isQueueSnapshotRoute } from "./current-adapter-routes";
 
 export function isConversationRoute(method: string, path: string): boolean {
   return (

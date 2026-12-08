@@ -64,6 +64,10 @@ import {
 import { PROVIDER_MANY_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-many-accounts-v1";
 import { PROVIDER_MANY_ACCOUNTS_V2_CAPABILITY } from "@openbot/contracts/team-protocol/provider-many-accounts-v2";
 import { QUEUE_HOLD_CAPABILITY, QUEUE_HOLD_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/queue-hold-v1";
+import {
+  QUEUE_WELCOME_CAPABILITY,
+  withQueueEventWelcome,
+} from "@openbot/contracts/team-protocol/queue-welcome-v1";
 import { ROUTINE_RESULTS_WHATSAPP_CAPABILITY } from "@openbot/contracts/team-protocol/routine-results-whatsapp-v1";
 import { teamSideRouteCodec } from "@openbot/contracts/team-protocol/side-routes";
 import {
@@ -938,6 +942,7 @@ export class TeamWebRtcHostPeer {
             agentPendingRuntime: peerCapabilities.has(AGENT_PENDING_RUNTIME_CAPABILITY),
             queueHold: peerCapabilities.has(QUEUE_HOLD_CAPABILITY),
             queueHoldSignIn: peerCapabilities.has(QUEUE_HOLD_SIGN_IN_CAPABILITY),
+            queueWelcome: peerCapabilities.has(QUEUE_WELCOME_CAPABILITY),
           };
           return yield* remoteDecode(() => ({
             status: response.status,
@@ -1027,6 +1032,7 @@ export class TeamWebRtcHostPeer {
                 agentPendingRuntime: this.#peerCapabilities.has(AGENT_PENDING_RUNTIME_CAPABILITY),
                 queueHold: this.#peerCapabilities.has(QUEUE_HOLD_CAPABILITY),
                 queueHoldSignIn: this.#peerCapabilities.has(QUEUE_HOLD_SIGN_IN_CAPABILITY),
+                queueWelcome: this.#peerCapabilities.has(QUEUE_WELCOME_CAPABILITY),
                 errorLink: this.#peerCapabilities.has(AGENT_ERROR_LINK_CAPABILITY),
                 uiBlocks: this.#peerCapabilities.has(TEAM_UI_BLOCKS_CAPABILITY),
                 subagents: this.#peerCapabilities.has(TEAM_SUBAGENTS_CAPABILITY),
@@ -1045,6 +1051,7 @@ export class TeamWebRtcHostPeer {
         if (this.#peerCapabilities.has(TEAM_PROMPT_DETAIL_CAPABILITY)) frame = withPromptQuestionDetails(frame, event);
         if (this.#peerCapabilities.has(TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY))
           frame = withAttachmentDimensions(frame, event);
+        if (this.#peerCapabilities.has(QUEUE_WELCOME_CAPABILITY)) frame = withQueueEventWelcome(frame, event);
       } catch {
         return;
       }

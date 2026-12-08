@@ -170,6 +170,22 @@ function outlivesTurn(pending: PendingPrompt): boolean {
   return pending.detached !== undefined || pending.subagent === true;
 }
 
+function closesForUserMessage(
+  pending: PendingPrompt,
+  agentId: string,
+  publicThreadId: string,
+  turnId: string,
+): boolean {
+  return (
+    pending.agentId === agentId &&
+    pending.publicThreadId === publicThreadId &&
+    pending.turnId === turnId &&
+    !pending.saving &&
+    !pending.detached &&
+    pending.responseKind !== "mcp-elicitation"
+  );
+}
+
 function plainBlock(
   block: SurfacedUiBlock,
   auto: UiBlockAutoAnswer | undefined,
@@ -2550,6 +2566,12 @@ export class AttentionRegistry {
     for (const [key, held] of this.#heldTakeoverResults) {
       if (held.threadId === threadId && held.turnId === turnId) this.#heldTakeoverResults.delete(key);
     }
+  }
+
+  asksUserInTurn(agentId: string, publicThreadId: string, turnId: string): boolean {
+    return [...this.#prompts.values()].some((pending) =>
+      closesForUserMessage(pending, agentId, publicThreadId, turnId),
+    );
   }
 
   releaseForUserMessage(agentId: string, publicThreadId: string, turnId: string): void {
