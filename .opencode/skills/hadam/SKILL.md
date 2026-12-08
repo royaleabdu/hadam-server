@@ -9,7 +9,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - **Slug:** hadam
 - **Dibuat:** 2026-12-04
 - **Terakhir diperbarui:** 2026-12-08
-- **last_scanned_commit:** 7f0d417
+- **last_scanned_commit:** 2e524ac
 - **last_scanned_at:** 2026-12-08
 - **Pengelola:** faham-project
 
@@ -96,8 +96,17 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | F-017 | APK↔server kadang terputus (harus keluar-masuk APK) | `publishLoop` headless menunggu `signalClosed|error` pertama setelah ready lalu `gateway.stop()` + start ulang + delay 5 dtk → semua peer terputus; `waitForSignal` tanpa filter peerId sehingga error satu peer klien (fingerprint/data_channel/webrtc_failed) ikut me-restart server. Desktop HostService tak pernah stop/start pada signal event biasa — gateway men-recover internal (`move keepsOpenPeers`, peer tetap) dan hanya fase error (`onSignalRecoveryFailure`) yang stop/start | Helper baru `signal-watch.ts`: `waitForHostSignal` filter peerId host + listener permanen/cleanup (jebakan `once`); `publishLoop` hanya restart bila `recoveryFailed`/`startFiberFailed` (`shouldRestartPublish`, setelah koreksi F-018). E2E offline: error klien diabaikan, close 1012 + ready-again tak restart, restart hanya recovery-failure/fiber-gagal | resolved (koreksi F-018) | publish/webrtc | src/headless/server-main.ts, src/headless/signal-watch.ts | 1x (2026-12-08) |
 | F-018 | Setelah rebuild F-017: belum bisa online, log `signal/host_unavailable` + `signal/permission_denied` | Regresi dari fix F-017 sendiri: tap kedua `Fiber.await(fiber)` menandai `startFiberEnded=true` untuk SEMUA penyelesaian fiber. Padahal `gateway.start` selesai SUKSES begitu Signal ready (join connecting fiber; lifecycle lanjut di event handler gateway) → loop jaga langsung restart publish → flap stop/start → APK melihat host offline/permission denied | Helper `startFiberRestart(exitIsFailure)` di `signal-watch.ts`: hanya `Exit.isFailure` yang menandai restart; sukses = jalur normal. E2E offline diperluas: `START_SUCCESS_NO_RESTART` + `START_FAILURE_RESTARTS`. Bukti NAS: log `Host is online on Signal.` tunggal tanpa flap + user konfirmasi server online di APK | resolved | publish/webrtc | src/headless/server-main.ts, src/headless/signal-watch.ts | 1x (2026-12-08) |
 | F-019 | Lima kapabilitas V10 0.86 belum ada di headless (file-request-id, sidebar-folder-pins, context-compaction-sizes, queue-welcome, routine-check-scripts) | Headless berbasis 0.85; konstanta kapabilitas belum dire-ekspor `current.ts`; C10 butuh kolom `check_script` (migrasi 0075) + gate `routineRunPlaces` yang belum dipasang headless | Port per slice satu commit: framing requestId opsional; `folderItems` terpisah di pins store + proyeksi per-peer; compaction sizes per-provider (default Claude 200K) + resolver `compactionWindow`; flag welcome di snapshot/event + `#skipWelcome`; check script (migrasi 0074 index + 0075 kolom, runner terkonfinasi workspace, scheduler dispatch + guard kepemilikan). E2E per slice hijau lokal + NAS (container exec `skip=skip wake=wake` untuk C10) | resolved | upstream-0.86 | src/headless/server-main.ts, src/backend/migrations/0075-agent-routine-check-script.ts | 1x (2026-12-08) |
+| F-020 | Model baru di opencode.json tak muncul tanpa restart; satu delivery rusak mematahkan list_agents | (C7) driver opencode/pi tanpa `relistWhileRunning`; (C8) jalur read mailbox memakai `#requireMessage` yang throw pada pesan hilang, dan FK proyeksi menolak orphan saat seed | (C7) dua baris flag driver. (C8) read paths lewati delivery yatim (warn-once), load buang sebagai skipped row, `unresolvedAgentIds()` tanpa pesan. E2E: catalog fake ACP relist quiet; orphan dibuat dengan DELETE baris `projection_mailbox_messages` pasca-seed lalu reload (`skippedRows` di log) | resolved (lokal; NAS pending) | upstream-0.86 | src/backend/provider-drivers.ts, src/backend/mailbox-store.ts | 1x (2026-12-08) |
 
 ## 5. Catatan sesi
+
+### 2026-12-08 - sesi (10) — cherry-pick 0.86 C7 + C8 selesai lokal
+- Commit: C7 `567c42d`+`24cd332`; C8 `d2c6d3f`+`2e524ac`. Runtime HEAD `2e524ac` (docs terpisah menyusul).
+- C7: `relistWhileRunning` untuk opencode+pi (2 baris). Model yang ditambah saat server jalan kini muncul di picker tanpa restart; inception dkk tidak berubah.
+- C8: jalur read mailbox melewatkan delivery yatim (warn-once); load membuangnya sebagai skipped row; `unresolvedAgentIds()` baru untuk `list_agents`.
+- Bukti lokal: `HEADLESS_MODEL_RELIST_OK`, `HEADLESS_MAILBOX_MISSING_OK`; regresi mailbox lama, skill-tools, folders, skills/marketplace tetap hijau; typecheck file disentuh bersih.
+- Jebakan C8: sumber load adalah proyeksi DB (`readMailboxState`), bukan file mentah — seed orphan harus lewat DELETE baris `projection_mailbox_messages` setelah seed valid, bukan menulis delivery yatim langsung (FK menolak).
+- Sisa: rebuild NAS + bukti container kedua e2e + uji visual user.
 
 ### 2026-12-08 - sesi (9) — cherry-pick 0.86 C9–C11 selesai lokal (5 slice)
 - Commit: C11c `eaa6e00`+`778d8b2`; C11b `f11a409`+`ef1690a`; C9 `3d205f6`+`6095bd8`; C11a `bb99099`+`06fccbd`; C10 `4f8e0b1`+`7f0d417`. Push runtime HEAD `7f0d417` (docs terpisah menyusul).

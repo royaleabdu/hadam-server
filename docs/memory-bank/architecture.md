@@ -52,6 +52,8 @@
 | `scripts/headless-context-compaction-sizes-e2e.ts` | regresi C9: cap `context-compaction-sizes-v1`, default 200K, update/reread, resolver |
 | `scripts/headless-queue-welcome-e2e.ts` | regresi C11a: proyeksi welcome snapshot/event/response + gate V10 |
 | `scripts/headless-routine-check-scripts-e2e.ts` | regresi C10: cap `routine-check-scripts-v1` (routineRunPlaces headless), list/remove HTTP, runner langsung |
+| `scripts/headless-model-relist-e2e.ts` | regresi C7: flag relistWhileRunning opencode/pi + ModelCatalog fake ACP (quiet relist, empty keeps list) |
+| `scripts/headless-mailbox-missing-e2e.ts` | regresi C8: seed valid → DELETE baris pesan proyeksi → reload; read paths lewati yang yatim tanpa throw |
 | `src/backend/agent/routine-check-script.ts` | runner check script routine: resolve di folder `scripts/` workspace, confinement workspaceAccess, env tetap, timeout 60s, outcome skip/wake |
 | `src/backend/migrations/0074-channel-work-indexes.ts` | index kerja channel (dari upstream 0.86; prasyarat urutan 0075) |
 | `src/backend/migrations/0075-agent-routine-check-script.ts` | kolom `check_script` di `projection_agent_routines` (C10) |

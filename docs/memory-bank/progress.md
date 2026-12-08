@@ -187,3 +187,10 @@ gates:
 - Keputusan: ikuti upstream 0.86 untuk default Claude compaction 200K; migrasi append 0074 (index channel-work, dari upstream) + 0075 (`check_script`); 0076 WhatsApp tidak dibawa (di luar C9–C11).
 - Bukti NAS: `HEADLESS_ROUTINE_CHECK_SCRIPTS_OK` di container dengan `EXEC skip=skip wake=wake windows=false` (exec check-script penuh di Linux)
 - Sisa: uji visual user di APK setelah rebuild NAS
+
+## Cherry-pick 0.86 C7 + C8 — 2026-12-08
+- Status: tervalidasi lokal (NAS pending)
+- C7 relist model (`567c42d`+`24cd332`): flag `relistWhileRunning` pada driver opencode+pi; model baru muncul tanpa restart.
+- C8 mailbox missing-message (`d2c6d3f`+`2e524ac`): read paths lewati delivery yatim (warn-once), load buang sebagai skipped row, `unresolvedAgentIds()` untuk `list_agents`.
+- Bukti lokal: `HEADLESS_MODEL_RELIST_OK`, `HEADLESS_MAILBOX_MISSING_OK`; regresi mailbox lama, skill-tools, folders, skills/marketplace hijau; typecheck bersih.
+- Sisa: rebuild NAS + bukti container kedua e2e + uji visual user
