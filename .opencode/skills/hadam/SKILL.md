@@ -97,13 +97,14 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 
 ## 5. Catatan sesi
 
-### 2026-12-08 - sesi (8) — folder agent + putus-sambung diperbaiki (hijau lokal, push sebelum verifikasi NAS)
+### 2026-12-08 - sesi (8) — folder agent + putus-sambung diperbaiki & terverifikasi NAS (e2e)
 - Commit: folder `fba3fe7` (wiring) + `ec7a91e` (e2e); publish `fb263d0` (fix) + `3f2601c` (e2e). Push `3f2601c` (runtime HEAD).
 - Bug folder (F-016): headless tak memasang `admin.folders`/`channelFolders`/`sidebarLayout` → kapabilitas mati + mutate sidebar 503. Kini nyata seperti desktop.
 - Bug putus (F-017): publishLoop stop/start pada signal event pertama termasuk error peer. Kini restart hanya recovery-failure/fiber-mati; event difilter peerId host.
 - Bukti lokal: `HEADLESS_FOLDERS_OK`, `HEADLESS_PUBLISH_LIFECYCLE_OK`; regresi `SKILLS_MARKETPLACE_OK`, `HEADLESS_WORKFLOW_CHANNELS_OK`, `HEADLESS_BRIDGE_SIGNAL_OK`; typecheck file disentuh bersih.
 - Jebakan ditemukan e2e offline: `bridge.once("error")` terpicu event klien lalu dilepas Node (waiter kehilangan event host) + `emit("error")` tanpa listener permanen melempar `ERR_UNHANDLED_ERROR` — helper kini listener permanen + cleanup.
-- Sisa: verifikasi NAS pasca-rebuild (kedua e2e di container `env -u HADAM_DATA_DIR` + konfirmasi visual APK: folder bisa dibuat, tidak putus saat close 1012). Log encode `Invalid Team protocol` dari sesi ini belum terkonfirmasi hilang — bila masih muncul, telusuri route-nya terpisah.
+- Bukti NAS (Synology, container): `HEADLESS_FOLDERS_OK` + `HEADLESS_PUBLISH_LIFECYCLE_OK` via `docker exec hadam env -u HADAM_DATA_DIR bun /app/scripts/<e2e>.ts` — cap folder true, folders/sidebar 200; lifecycle offline hijau.
+- Sisa: konfirmasi visual user di APK (buat folder agent/sidebar; bila cache kapabilitas lama tertahan, hapus lalu pair ulang server). Log encode `Invalid Team protocol` dari sesi ini belum terkonfirmasi hilang — bila masih muncul, telusuri route-nya terpisah.
 
 ### 2026-12-07 - sesi (7) — Workflow channelsUnsupported diperbaiki & terverifikasi NAS
 - Commit: `a9f51e5` (fix wiring) + `faa889d` (e2e regresi), push `faa889d`.
