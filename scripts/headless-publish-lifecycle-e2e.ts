@@ -3,11 +3,12 @@
 //  - Event "error"/"signalClosed"/"signalReady" milik PEER KLIEN (peerId != hostId)
 //    diabaikan waitForHostSignal — dulu satu error klien memicu restart seluruh server.
 //  - shouldRestartPublish false untuk close/ready/error biasa setelah online; true hanya
-//    bila recovery internal gateway gagal total atau fiber start mati (paritas desktop
-//    HostService: stop/start hanya pada fase error).
+//    bila recovery internal gateway gagal total atau fiber start GAGAL (paritas desktop
+//    HostService: stop/start hanya pada fase error). Fiber start SUKSES adalah normal —
+//    gateway.start selesai begitu Signal ready, bukan tanda untuk restart.
 // Jalankan: bun scripts/headless-publish-lifecycle-e2e.ts
 import { NodeTeamWebRtcBridge } from "../src/headless/node-team-webrtc-bridge";
-import { isHostSignalEvent, shouldRestartPublish, waitForHostSignal } from "../src/headless/signal-watch";
+import { isHostSignalEvent, shouldRestartPublish, startFiberRestart, waitForHostSignal } from "../src/headless/signal-watch";
 
 const HOST = "host-1";
 const CLIENT = "peer-client-9";
@@ -43,7 +44,7 @@ async function main(): Promise<void> {
   const closeWaiting = waitForHostSignal(bridge, HOST, 5_000);
   bridge.emit("signalClosed", HOST, "1012", false);
   const closeOutcome = await closeWaiting;
-  const closeNoRestart = shouldRestartPublish({ online: true, recoveryFailed: false, startFiberEnded: false }) === false;
+  const closeNoRestart = shouldRestartPublish({ online: true, recoveryFailed: false, startFiberFailed: false }) === false;
   console.log(`HOST_CLOSE ${closeOutcome} restart=${!closeNoRestart}`);
   console.log(`CLOSE_NO_RESTART ${closeNoRestart}`);
 
@@ -51,16 +52,22 @@ async function main(): Promise<void> {
   const readyWaiting = waitForHostSignal(bridge, HOST, 5_000);
   bridge.emit("signalReady", HOST);
   const readyOutcome = await readyWaiting;
-  const readyNoRestart = shouldRestartPublish({ online: true, recoveryFailed: false, startFiberEnded: false }) === false;
+  const readyNoRestart = shouldRestartPublish({ online: true, recoveryFailed: false, startFiberFailed: false }) === false;
   console.log(`HOST_READY_AGAIN ${readyOutcome} restart=${!readyNoRestart}`);
   console.log(`READY_NO_RESTART ${readyNoRestart}`);
 
-  // 5) Restart publish HANYA pada kegagalan total: recoveryFailure / fiber start mati.
-  const recoveryRestart = shouldRestartPublish({ online: true, recoveryFailed: true, startFiberEnded: false });
-  const fiberRestart = shouldRestartPublish({ online: true, recoveryFailed: false, startFiberEnded: true });
-  const healthyNoRestart = shouldRestartPublish({ online: true, recoveryFailed: false, startFiberEnded: false }) === false;
+  // 5) Restart publish HANYA pada kegagalan total: recoveryFailure / fiber start gagal.
+  //    Fiber start SUKSES (jalur normal gateway.start selesai) TIDAK boleh restart —
+  //    regresi F-017 awal menandai semua penyelesaian fiber sebagai "mati".
+  const successNoRestart = startFiberRestart(false) === false;
+  const failureRestarts = startFiberRestart(true) === true;
+  console.log(`START_SUCCESS_NO_RESTART ${successNoRestart}`);
+  console.log(`START_FAILURE_RESTARTS ${failureRestarts}`);
+  const recoveryRestart = shouldRestartPublish({ online: true, recoveryFailed: true, startFiberFailed: false });
+  const fiberRestart = shouldRestartPublish({ online: true, recoveryFailed: false, startFiberFailed: true });
+  const healthyNoRestart = shouldRestartPublish({ online: true, recoveryFailed: false, startFiberFailed: false }) === false;
   console.log(`RECOVERY_FAILURE_RESTARTS ${recoveryRestart}`);
-  console.log(`FIBER_ENDED_RESTARTS ${fiberRestart}`);
+  console.log(`FIBER_FAILED_RESTARTS ${fiberRestart}`);
   console.log(`HEALTHY_NO_RESTART ${healthyNoRestart}`);
 
   // 6) Listener tak menumpuk: setelah settled, emit host tak lagi memicu waiter lama.
@@ -83,6 +90,8 @@ async function main(): Promise<void> {
     closeNoRestart &&
     readyOutcome === "signalReady" &&
     readyNoRestart &&
+    successNoRestart &&
+    failureRestarts &&
     recoveryRestart &&
     fiberRestart &&
     healthyNoRestart &&
