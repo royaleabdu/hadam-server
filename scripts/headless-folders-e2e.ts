@@ -21,6 +21,12 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { AGENT_FOLDERS_CAPABILITY, AGENT_FOLDERS_ROUTES } from "@openbot/contracts/team-protocol/agent-folders-v1";
 import { CHANNEL_FOLDERS_CAPABILITY, CHANNEL_FOLDERS_ROUTES } from "@openbot/contracts/team-protocol/channel-folders-v1";
 import { SIDEBAR_FOLDERS_ROUTES } from "@openbot/contracts/team-protocol/sidebar-folders-v1";
+import {
+  SIDEBAR_FOLDER_PINS_CAPABILITY,
+  SIDEBAR_PINS_CAPABILITY,
+  SIDEBAR_PINS_ROUTES,
+} from "@openbot/contracts/team-protocol/sidebar-pins-v1";
+import { SidebarPinStore } from "../src/main/sidebar-pin-store";
 import { e2eDataDir } from "./e2e-data-dir";
 
 function makeStub(): unknown {
@@ -56,6 +62,8 @@ async function main(): Promise<void> {
 
   const centralAuth = createHeadlessCentralAuthManager({ confirmSessionAtStart: false });
   await Effect.runPromise(centralAuth.initialize());
+  const sidebarPins = new SidebarPinStore(join(dir, "openbot-sidebar-pins-v1.json"));
+  await Effect.runPromise(sidebarPins.load());
   const adminServices = await buildHeadlessAdminServices({
     centralAuth,
     agents,
@@ -76,6 +84,7 @@ async function main(): Promise<void> {
     storage: adminServices.storage as never,
     libraryFolders: adminServices.libraryFolders as never,
     sidebarLayout: adminServices.sidebarLayout as never,
+    sidebarPins: sidebarPins as never,
     admin: adminServices.admin as never,
     appVersion: "0.0.0",
   });
@@ -155,9 +164,61 @@ async function main(): Promise<void> {
   const sideCreateOk = sideCreate.status === 200 && sideCreate.text.includes("Proyek");
   console.log(`SIDEBAR_CREATE status=${sideCreate.status} ok=${sideCreateOk}`);
 
+  // Sidebar pins (C11b): kapabilitas folder pins V10 + set/read folderItems,
+  // dan snapshot tanpa kapabilitas folder pins tidak membawa field itu.
+  const capFolderPins = compat10Body.includes(SIDEBAR_FOLDER_PINS_CAPABILITY);
+  console.log(`CAP ${SIDEBAR_FOLDER_PINS_CAPABILITY} (v10) ${capFolderPins}`);
+  const pinHeaders: Record<string, string> = {
+    Authorization: `Bearer ${sessionToken}`,
+    "OpenBot-Protocol-Version": "10",
+    "OpenBot-App-Version": "0.0.0",
+    "OpenBot-Capabilities": `${SIDEBAR_PINS_CAPABILITY},${SIDEBAR_FOLDER_PINS_CAPABILITY},team-capability-baseline-v1`,
+  };
+  const postPins = async (path: string, body: unknown, hdrs: Record<string, string> = pinHeaders) => {
+    const response = await fetch(`http://127.0.0.1:${port}${path}`, {
+      method: "POST",
+      headers: { ...hdrs, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    return { status: response.status, text: await response.text() };
+  };
+  const pinSet = await postPins(SIDEBAR_PINS_ROUTES.set, {
+    items: [{ kind: "agent", id: agent.id }],
+    folderItems: [{ kind: "agent", id: agent.id }],
+  });
+  const pinSetOk = pinSet.status === 200 && pinSet.text.includes("folderItems");
+  console.log(`SIDEBAR_PINS_SET status=${pinSet.status} ok=${pinSetOk}`);
+  const pinRead = await postPins(SIDEBAR_PINS_ROUTES.read, {});
+  const pinReadOk = pinRead.status === 200 && pinRead.text.includes("folderItems") && pinRead.text.includes(agent.id);
+  console.log(`SIDEBAR_PINS_READ status=${pinRead.status} ok=${pinReadOk}`);
+  const legacyRead = await postPins(
+    SIDEBAR_PINS_ROUTES.read,
+    {},
+    {
+      Authorization: `Bearer ${sessionToken}`,
+      "OpenBot-Protocol-Version": "9",
+      "OpenBot-App-Version": "0.0.0",
+      "OpenBot-Capabilities": `${SIDEBAR_PINS_CAPABILITY},team-long-capability-lists-v1`,
+    },
+  );
+  const legacyOk = legacyRead.status === 200 && !legacyRead.text.includes("folderItems");
+  console.log(`SIDEBAR_PINS_LEGACY_NO_FOLDERITEMS status=${legacyRead.status} ok=${legacyOk}`);
+
   await Effect.runPromise(api.stop());
 
-  const ok = capAgentFolders && capChannelFolders && readOk && addOk && listedOk && chReadOk && sideReadOk && sideCreateOk;
+  const ok =
+    capAgentFolders &&
+    capChannelFolders &&
+    capFolderPins &&
+    pinSetOk &&
+    pinReadOk &&
+    legacyOk &&
+    readOk &&
+    addOk &&
+    listedOk &&
+    chReadOk &&
+    sideReadOk &&
+    sideCreateOk;
   console.log(ok ? "HEADLESS_FOLDERS_OK" : "HEADLESS_FOLDERS_UNEXPECTED");
   process.exit(ok ? 0 : 1);
 }
