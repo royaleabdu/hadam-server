@@ -38,9 +38,9 @@
 |---|---|
 | `src/headless/server-main.ts` | entry produksi (headless, tanpa Electron); publishLoop (restart hanya recovery-failure/fiber-mati), shutdown browser+workflows; teruskan `channels: agents.channels` + folder/sidebar ke `TeamApiServer` |
 | `src/headless/signal-watch.ts` | penjagaan lifecycle publish offline-testable: filter peerId host + keputusan restart publish |
-| `src/headless/headless-admin-services.ts` | skills/marketplace/templates/storage nyata (`StorageUsageService` bila `storageSources` diberikan; stub valid sbg fallback)/libraryFolders + agentLimit; `localSkillTools`; folders/channelFolders + `SidebarLayoutStore` nyata |
+| `src/headless/headless-admin-services.ts` | skills/marketplace/templates/storage nyata (`StorageUsageService` bila `storageSources` diberikan; stub valid sbg fallback)/libraryFolders + agentLimit; `localSkillTools`; folders/channelFolders + `SidebarLayoutStore` nyata + `SidebarPinStore` (`openbot-sidebar-pins-v1.json`, Slice A) |
 | `src/headless/headless-workflow-services.ts` | workflow handle (delivery/filePath nyata; `channelPost` → `agents.channels.postNote`; turnAnswer/post stub eksplisit) |
-| `scripts/headless-folders-e2e.ts` | regresi folder headless: cap agent/channel-folders, folders read/add/list 200, sidebar read/create 200 |
+| `scripts/headless-folders-e2e.ts` | regresi folder headless: cap agent/channel-folders, folders read/add/list 200, sidebar read/create 200; pins dari builder produksi (Slice A) |
 | `scripts/headless-publish-lifecycle-e2e.ts` | regresi lifecycle publish offline: error klien diabaikan, close/ready tak restart, restart hanya recovery-failure/fiber-mati |
 | `src/headless/headless-browser-host.ts` | Playwright/Chromium headless; satu BrowserContext bersama; snapshot via satu `page.evaluate` DOM terstruktur (masking password di halaman) |
 | `src/headless/node-team-webrtc-bridge.ts` | host WebRTC Node (libdatachannel+ws); ICE grace 8s; `connected` saat rpc+events open; Signal error = event `error` resmi; `getIceServers` dari Signal |
