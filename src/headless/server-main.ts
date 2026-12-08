@@ -269,6 +269,16 @@ async function buildStack(): Promise<Stack> {
     ...(process.env.HADAM_DEFAULT_MODEL ? { preferredModel: process.env.HADAM_DEFAULT_MODEL as never } : {}),
   });
   await Effect.runPromise(agents.initialize());
+  // Hermes: tanpa setProvider dari status service, HermesInstaller.status() selalu
+  // undefined dan tombol Download tidak pernah muncul di APK. Desktop memanggilnya
+  // dari event status (application-services.ts:2907) — tiru persis di sini.
+  const trackHermes = (): void => {
+    hermesInstaller.setProvider(agents.getStatus().providers?.find((provider) => provider.id === "hermes"));
+  };
+  trackHermes();
+  agents.on("event", (event) => {
+    if (event.type === "status") trackHermes();
+  });
 
   const teamStore = new TeamStore(join(dir, TEAM_STORE_FILE));
   await Effect.runPromise(teamStore.initialize());
