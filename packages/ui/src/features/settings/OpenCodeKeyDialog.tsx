@@ -75,6 +75,13 @@ const KEY_TEXT = {
     descriptionHost: "provider.openrouterKey.descriptionHost",
     label: "provider.openrouterKey.label",
   },
+  vercel: {
+    name: "Vercel",
+    title: "provider.vercelKey.title",
+    description: "provider.vercelKey.description",
+    descriptionHost: "provider.vercelKey.descriptionHost",
+    label: "provider.vercelKey.label",
+  },
 } as const satisfies Record<string, KeyDialogText>;
 
 export interface KeyDialogText {

@@ -84,6 +84,18 @@ const KEY_EXTENSIONS = {
 }
 `,
   },
+  vercel: {
+    variable: "OPENBOT_PI_VERCEL_API_KEY",
+    source: `export default function (pi) {${readKey("vercel", "OPENBOT_PI_VERCEL_API_KEY")}
+  pi.registerProvider("vercel", {
+    baseUrl: "https://ai-gateway.vercel.sh/v1",
+    api: "openai-completions",
+    apiKey,
+    headers: { Authorization: "Bearer " + literal },
+  });
+}
+`,
+  },
 } as const satisfies Record<KeyOnlyProviderId, { variable: string; source: string }>;
 
 export const createPiKeyExtension = Effect.fn("PiKeyProviders.createExtension")(function* (
