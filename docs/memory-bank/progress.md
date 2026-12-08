@@ -175,7 +175,7 @@ gates:
 - Status: tervalidasi (lokal + NAS Synology e2e) (F-016/F-017)
 - Folder (F-016): user tidak bisa membuat folder agent di APK karena headless tak memasang `admin.folders`/`channelFolders` (kapabilitas mati) dan `sidebarLayout` stub unavailable (mutate 503). Kini `createAgentFolders` + `createChannelFolders` + `SidebarLayoutStore` nyata dipasang seperti desktop; e2e `HEADLESS_FOLDERS_OK`.
 - Putus-sambung (F-017): `publishLoop` lama stop/start gateway pada signal event pertama setelah ready (termasuk error peer klien) → semua peer terputus. Kini helper `signal-watch.ts` memfilter peerId host dan publish hanya direstart bila recovery internal gagal total / fiber start gagal; e2e offline `HEADLESS_PUBLISH_LIFECYCLE_OK`.
-- Koreksi flap (F-018, regresi F-017): fiber `gateway.start` yang selesai sukses terbaca sebagai fiber mati → publish flap → APK `host_unavailable`/`permission_denied`. Kini hanya `Exit.isFailure` yang memicu restart (`startFiberRestart`); e2e diperluas hijau lokal.
+- Koreksi flap (F-018, regresi F-017): fiber `gateway.start` yang selesai sukses terbaca sebagai fiber mati → publish flap → APK `host_unavailable`/`permission_denied`. Kini hanya `Exit.isFailure` yang memicu restart (`startFiberRestart`); e2e diperluas hijau lokal + NAS (log online tunggal tanpa flap; user konfirmasi online di APK).
 - Bukti lokal: kedua e2e hijau; regresi `SKILLS_MARKETPLACE_OK`, `HEADLESS_WORKFLOW_CHANNELS_OK`, `HEADLESS_BRIDGE_SIGNAL_OK`; typecheck file disentuh bersih
 - Bukti NAS: `HEADLESS_FOLDERS_OK` + `HEADLESS_PUBLISH_LIFECYCLE_OK` di container (`env -u HADAM_DATA_DIR`)
 - Sisa: konfirmasi visual user di APK; log encode `Invalid Team protocol` belum terkonfirmasi hilang — telusuri terpisah bila masih muncul
