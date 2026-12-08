@@ -48,6 +48,13 @@
 | `src/backend/workflow-folders-store.ts` | store folder workflow (dipakai storage nyata untuk kepemilikan file workflow) |
 | `scripts/e2e-data-dir.ts` | guard direktori e2e: temp dir baru default, tolak `/data` produksi (M-12) — di container produksi jalankan e2e dengan `env -u HADAM_DATA_DIR` |
 | `scripts/headless-workflow-channels-e2e.ts` | regresi channel workflow headless: cap `channel-chats-v1`/`workflows-channels-v1`, `GET /v1/channels` 200, node output `chat-channel` memposting catatan |
+| `scripts/headless-file-request-id-e2e.ts` | regresi C11c: framing `file-open.requestId` hanya dengan flag kapabilitas, invalid identifier ditolak |
+| `scripts/headless-context-compaction-sizes-e2e.ts` | regresi C9: cap `context-compaction-sizes-v1`, default 200K, update/reread, resolver |
+| `scripts/headless-queue-welcome-e2e.ts` | regresi C11a: proyeksi welcome snapshot/event/response + gate V10 |
+| `scripts/headless-routine-check-scripts-e2e.ts` | regresi C10: cap `routine-check-scripts-v1` (routineRunPlaces headless), list/remove HTTP, runner langsung |
+| `src/backend/agent/routine-check-script.ts` | runner check script routine: resolve di folder `scripts/` workspace, confinement workspaceAccess, env tetap, timeout 60s, outcome skip/wake |
+| `src/backend/migrations/0074-channel-work-indexes.ts` | index kerja channel (dari upstream 0.86; prasyarat urutan 0075) |
+| `src/backend/migrations/0075-agent-routine-check-script.ts` | kolom `check_script` di `projection_agent_routines` (C10) |
 | `src/headless/node-team-webrtc-bridge.ts` | host WebRTC Node (libdatachannel+ws); ICE grace 8s; `connected` saat rpc+events open |
 | `src/headless/electron-runtime-stub.ts` | Proxy Electron universal (lihat audit H-04 — risiko dipertahankan sadar, dicatat di triase) |
 | `src/headless/control-server.ts` | control socket Unix `0600` (+TCP dev loopback); route status/login/logout saja |

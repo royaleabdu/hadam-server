@@ -179,3 +179,10 @@ gates:
 - Bukti lokal: kedua e2e hijau; regresi `SKILLS_MARKETPLACE_OK`, `HEADLESS_WORKFLOW_CHANNELS_OK`, `HEADLESS_BRIDGE_SIGNAL_OK`; typecheck file disentuh bersih
 - Bukti NAS: `HEADLESS_FOLDERS_OK` + `HEADLESS_PUBLISH_LIFECYCLE_OK` di container (`env -u HADAM_DATA_DIR`); user konfirmasi folder agent sudah bisa digunakan di APK (2026-12-08) + server online di APK
 - Sisa: log encode `Invalid Team protocol` belum terkonfirmasi hilang — telusuri terpisah bila masih muncul
+
+## Cherry-pick 0.86 C9–C11 — 2026-12-08
+- Status: tervalidasi lokal (NAS pending)
+- Yang diport (satu fix per commit, bukti lokal sebelum push): C11c file-request-id `eaa6e00`; C11b sidebar-folder-pins `f11a409`; C9 context-compaction-sizes `3d205f6`; C11a queue-welcome `bb99099`; C10 routine-check-scripts `4f8e0b1` (+ e2e masing-masing, runtime HEAD `7f0d417`). Design: `docs/design-upstream-cherrypick-0.86.md`.
+- Bukti lokal: `HEADLESS_FILE_REQUEST_ID_OK`, `HEADLESS_FOLDERS_OK` (pins diperluas), `HEADLESS_CONTEXT_COMPACTION_SIZES_OK`, `HEADLESS_QUEUE_WELCOME_OK`, `HEADLESS_ROUTINE_CHECK_SCRIPTS_OK` (exec wake-only di Windows); regresi `SKILLS_MARKETPLACE_OK`, `HEADLESS_WORKFLOW_CHANNELS_OK`, `HEADLESS_PUBLISH_LIFECYCLE_OK`, `HEADLESS_BRIDGE_SIGNAL_OK`; typecheck file disentuh bersih.
+- Keputusan: ikuti upstream 0.86 untuk default Claude compaction 200K; migrasi append 0074 (index channel-work, dari upstream) + 0075 (`check_script`); 0076 WhatsApp tidak dibawa (di luar C9–C11).
+- Sisa: bukti container Linux untuk exec check-script (skip/wake) + uji visual user di APK setelah rebuild NAS
