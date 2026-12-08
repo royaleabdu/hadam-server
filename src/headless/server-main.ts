@@ -23,6 +23,12 @@ import { createHeadlessSecretStorage, SECRET_STORAGE_KEY_FILE } from "./secret-s
 import { isHostSignalEvent, shouldRestartPublish, startFiberRestart, waitForHostSignal, type SignalOutcome } from "./signal-watch";
 import { CustomProviderStore } from "../main/custom-provider-store";
 import { ProviderCredentialStore } from "../main/provider-credential-store";
+import { ProviderRuntimeManager } from "../main/provider-runtime-manager";
+import { ProviderUseSettingsStore } from "../main/provider-use-settings-store";
+import { HermesInstaller } from "../main/hermes-installer";
+import { isManagedToolRuntime } from "@openbot/contracts/agent-providers";
+import { buildHeadlessProviderAdmin, headlessProviderServiceOptions } from "./headless-provider-admin";
+import { toProviderRuntimeFailure } from "../main/provider-runtime-effects";
 import type { LocalSkillTools } from "../backend/agent/skill-tools";
 import type { ApprovalAutomationPolicy } from "../backend/agent/approval-automation";
 import { HttpError } from "../main/team-api/http-error";
@@ -105,6 +111,7 @@ interface Stack {
   identity: { serverId: string; serverName: string; publicKey: string };
   browser: HeadlessBrowserHost | null;
   workflows: import("../backend/workflows/workflows").WorkflowsHandle;
+  providerRuntimes: ProviderRuntimeManager;
 }
 
 async function fetchCustomModels(baseUrl: string, apiKey: string | null): Promise<{ id: string; name: string }[]> {
@@ -211,13 +218,49 @@ async function buildStack(): Promise<Stack> {
 
   let headlessLocalSkillTools: LocalSkillTools | undefined;
   let headlessContextCompactionSize: ((provider: string) => number | null) | undefined;
-  const agents = new AgentService({
+  // Slice B: provider runtimes dibangun SEBELUM AgentService karena service menarik
+  // offProviders/bundledExecutables darinya saat konstruksi; callback updateRuntime
+  // menunjuk balik ke service lewat late binding `agents` (pola yang sama seperti
+  // localSkillTools/contextCompactionSize di bawah).
+  let agents!: AgentService;
+  const providerUse = new ProviderUseSettingsStore(join(dir, "openbot-provider-use-v1.json"));
+  await Effect.runPromise(providerUse.load());
+  const providerDownloads = join(dir, "provider-runtimes", ".downloads");
+  const hermesInstaller = new HermesInstaller({
+    downloadRoot: providerDownloads,
+    refreshProvider: () => agents.refreshProvider("hermes"),
+  });
+  const providerRuntimes = new ProviderRuntimeManager({
+    isProviderOn: (provider) => !providerUse.off().includes(provider),
+    root: join(dir, "provider-runtimes"),
+    downloadRoot: providerDownloads,
+    hermesInstaller,
+    updateRuntime: (runtime, install, signal, onWait) => {
+      if (isManagedToolRuntime(runtime)) return install().pipe(Effect.asVoid);
+      return agents
+        .updateProviderCli(
+          runtime,
+          () => install().pipe(Effect.mapError((error) => error)),
+          signal,
+          onWait,
+        )
+        .pipe(Effect.asVoid, toProviderRuntimeFailure);
+    },
+  });
+  await Effect.runPromise(providerRuntimes.initialize());
+  const providerServiceOptions = headlessProviderServiceOptions({ providerUse, runtimes: providerRuntimes });
+  agents = new AgentService({
     store,
     mailbox,
     browser: browserDep,
     credentials: credentials as never,
     approvalAutomation,
     contextCompactionSize: (provider) => headlessContextCompactionSize?.(provider) ?? null,
+    offProviders: providerServiceOptions.offProviders,
+    installedCliProviders: providerServiceOptions.installedCliProviders,
+    saveProviderUse: providerServiceOptions.saveProviderUse as never,
+    saveInstalledCliChoice: providerServiceOptions.saveInstalledCliChoice as never,
+    bundledExecutables: providerServiceOptions.bundledExecutables,
     localSkillTools: () => {
       if (!headlessLocalSkillTools) throw new Error("Local skill tools are not ready yet.");
       return headlessLocalSkillTools;
@@ -241,11 +284,20 @@ async function buildStack(): Promise<Stack> {
   await Effect.runPromise(centralAuth.initialize());
 
   // S1/S2/S3: skills + marketplace + files (aktifkan kapabilitas, hilangkan "server too old").
+  // Slice B: providers dirakit sesudah service ada (application-services.ts:3650).
+  const providerAdmin = buildHeadlessProviderAdmin({
+    services: agents,
+    credentials: providerCredentials,
+    runtimes: providerRuntimes,
+    customProviders,
+    providerUse,
+  });
   const adminServices = await buildHeadlessAdminServices({
     centralAuth,
     agents,
     dataDir: dir,
     storageSources: { database, mailbox, channels: agents.channels },
+    providers: providerAdmin.providers,
   });
   headlessLocalSkillTools = adminServices.localSkillTools;
   headlessContextCompactionSize = adminServices.contextCompactionSize;
@@ -277,7 +329,7 @@ async function buildStack(): Promise<Stack> {
     appVersion: VERSION,
   });
   const localApiPort = await Effect.runPromise(api.start());
-  return { centralAuth, teamStore, api, localApiPort, identity, browser, workflows };
+  return { centralAuth, teamStore, api, localApiPort, identity, browser, workflows, providerRuntimes };
 }
 
 async function ensureRegistered(stack: Stack): Promise<void> {
@@ -410,6 +462,7 @@ async function main(): Promise<void> {
     const tasks: Promise<void>[] = [];
     if (stack.browser) tasks.push(stack.browser.dispose());
     tasks.push(Effect.runPromise(stack.workflows.close()));
+    tasks.push(Effect.runPromise(stack.providerRuntimes.stop()));
     void Promise.allSettled(tasks).finally(() => process.exit(0));
   };
   process.once("SIGTERM", shutdown);

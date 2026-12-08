@@ -42,6 +42,7 @@ import {
 } from "../main/context-compaction-sizes-preference-store";
 import type { AgentService } from "../backend/agent-service";
 import { SidebarPinStore } from "../main/sidebar-pin-store";
+import type { HeadlessProviderAdmin } from "./headless-provider-admin";
 
 export interface HeadlessAdminServices {
   skills: SkillMarketplaceService;
@@ -91,6 +92,13 @@ export async function buildHeadlessAdminServices(options: {
     mailbox: MailboxStore;
     channels: AgentService["channels"];
   };
+  /**
+   * Slice B: opsi admin.providers (service/credentials/runtimes/customProviders)
+   * dari buildHeadlessProviderAdmin. Tanpa ini kapabilitas providers-* mati di
+   * headless dan APK tidak bisa membuka halaman provider. Opsional agar e2e lama
+   * tanpa provider tetap jalan.
+   */
+  providers?: HeadlessProviderAdmin["providers"];
 }): Promise<HeadlessAdminServices> {
   const { centralAuth, agents, dataDir } = options;
   const listAgents = (): ReturnType<AgentService["listAgents"]> => agents.listAgents();
@@ -215,7 +223,16 @@ export async function buildHeadlessAdminServices(options: {
     agentLimit,
     contextCompactionSizes,
     contextCompactionSize: (provider: string) => openBotContextCompactionSize(contextCompactionSizesStore, provider),
-    admin: { skills, marketplaceAgents, agentTemplates, folders, channelFolders, agentLimit, contextCompactionSizes },
+    admin: {
+      skills,
+      marketplaceAgents,
+      agentTemplates,
+      folders,
+      channelFolders,
+      agentLimit,
+      contextCompactionSizes,
+      ...(options.providers ? { providers: options.providers } : {}),
+    },
   };
 }
 
