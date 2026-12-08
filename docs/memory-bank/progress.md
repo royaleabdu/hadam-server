@@ -197,8 +197,9 @@ gates:
 - Sisa: uji visual user (model baru muncul di picker tanpa restart)
 
 ## Slice A: wiring sidebarPins produksi + koreksi klaim provider — 2026-12-08
-- Status: tervalidasi lokal (NAS pending)
+- Status: tervalidasi lokal + NAS Synology (container `HEADLESS_FOLDERS_OK`)
 - Temuan: daftar 8 provider di ringkasan C9 adalah `CONTEXT_COMPACTION_SIZE_PROVIDERS` (kunci ukuran compaction), bukan provider tersedia. Halaman provider digerbang `admin.providers` yang headless tidak pasang; image hanya punya CLI opencode.
 - Slice A (`fd9c5a6`+`24af2bf`): `SidebarPinStore` nyata dari `buildHeadlessAdminServices` (file `openbot-sidebar-pins-v1.json`) diteruskan ke `TeamApiServer` — `sidebar-pins-v1`/`sidebar-folder-pins-v1` (C11b) kini teriklankan di produksi. E2E folders kini mengambil pin dari builder (bukan konstruksi manual) sehingga hijau berarti terpasang.
 - Bukti lokal: `HEADLESS_FOLDERS_OK` (pin dari builder), regresi compaction/skills/skill-tools hijau; typecheck file disentuh bersih.
-- Sisa: rebuild NAS + bukti container `HEADLESS_FOLDERS_OK`; Slice B (`admin.providers`) menunggu instruksi.
+- Bukti NAS (Synology, container): `HEADLESS_FOLDERS_OK` — `CAP sidebar-folder-pins-v1 (v10) true`, set/read 200, legacy tanpa folderItems; log provider-runtime sekaligus membuktikan Layer 2 (codex/claude error "is not downloaded", pi/inception/deepseek/openrouter not-installed "The Pi CLI is not installed", hanya opencode available 85 model)
+- Sisa: Slice B (`admin.providers`) menunggu instruksi; re-pair APK setelah rebuild (capability set berubah)
