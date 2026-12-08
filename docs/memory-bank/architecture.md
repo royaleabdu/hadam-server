@@ -36,14 +36,18 @@
 
 | Path | Peran aktual |
 |---|---|
-| `src/headless/server-main.ts` | entry produksi (headless, tanpa Electron); publishLoop (restart hanya recovery-failure/fiber-mati), shutdown browser+workflows; teruskan `channels: agents.channels` + folder/sidebar ke `TeamApiServer` |
+| `src/headless/server-main.ts` | entry produksi (headless, tanpa Electron); publishLoop (restart hanya recovery-failure/fiber-mati), shutdown browser+workflows; teruskan `channels: agents.channels` + folder/sidebar + MCP (`mcpServers`/`mcpAccess`/`mcpServerOwners`/`mcpSignIns` dari `headless-mcp-services`) ke `TeamApiServer`; late bind `mcpAgentAccess`/`mcpServerOwners` ke `AgentService` |
 | `src/headless/signal-watch.ts` | penjagaan lifecycle publish offline-testable: filter peerId host + keputusan restart publish |
 | `src/headless/headless-admin-services.ts` | skills/marketplace/templates/storage nyata (`StorageUsageService` bila `storageSources` diberikan; stub valid sbg fallback)/libraryFolders + agentLimit; `localSkillTools`; folders/channelFolders + `SidebarLayoutStore` nyata + `SidebarPinStore` (`openbot-sidebar-pins-v1.json`, Slice A) |
 | `src/headless/headless-workflow-services.ts` | workflow handle (delivery/filePath nyata; `channelPost` → `agents.channels.postNote`; turnAnswer/post stub eksplisit) |
 | `scripts/headless-folders-e2e.ts` | regresi folder headless: cap agent/channel-folders, folders read/add/list 200, sidebar read/create 200; pins dari builder produksi (Slice A) |
 | `scripts/headless-publish-lifecycle-e2e.ts` | regresi lifecycle publish offline: error klien diabaikan, close/ready tak restart, restart hanya recovery-failure/fiber-mati |
 | `src/headless/headless-browser-host.ts` | Playwright/Chromium headless; satu BrowserContext bersama; snapshot via satu `page.evaluate` DOM terstruktur (masking password di halaman) |
-| `src/headless/node-team-webrtc-bridge.ts` | host WebRTC Node (libdatachannel+ws); ICE grace 8s; `connected` saat rpc+events open; Signal error = event `error` resmi; `getIceServers` dari Signal |
+| `src/headless/node-team-webrtc-bridge.ts` | host WebRTC Node (libdatachannel+ws); ICE grace 8s; `connected` saat rpc+events open; Signal error = event `error` resmi; `getIceServers` dari Signal; renegosiasi ICE via `PeerConnection` native yang disuntik ke polyfill (polyfill `restartIce` Not implemented; kredensial baru dari `stable` crash di libdatachannel 0.24.6) + recovery pada `failed` + TURN refresh berkala + batas 10 restart/peer |
+| `src/headless/headless-mcp-services.ts` | MCP services headless: `McpServerOwnersStore` + `McpAccessStore`/`McpAccessControl` (refresh runtime saat access berubah) + `McpHostSignIns`; diteruskan ke `TeamApiServer` agar `mcp-servers-v1` aktif di APK |
+| `scripts/headless-ice-restart-e2e.ts` | regresi ICE headless: re-offer dari API + sinyal `ice-restart`, data mengalir sesudahnya, ICE servers refresh saat `ready` |
+| `scripts/headless-vercel-provider-e2e.ts` | regresi provider Vercel: deskriptor `vercel` + driver Pi + extension gateway (Bearer, tanpa kunci asli) |
+| `scripts/headless-mcp-e2e.ts` | regresi MCP headless: cap `mcp-servers-v1`, list GET 200, save 200 (server baru `id: ""`), list menampilkan server baru; wiring dari builder produksi |
 | `src/backend/storage-usage.ts` | scanner/service storage upstream (dipakai headless bila `storageSources` diberikan) |
 | `src/backend/workflow-folders-store.ts` | store folder workflow (dipakai storage nyata untuk kepemilikan file workflow) |
 | `scripts/e2e-data-dir.ts` | guard direktori e2e: temp dir baru default, tolak `/data` produksi (M-12) — di container produksi jalankan e2e dengan `env -u HADAM_DATA_DIR` |
