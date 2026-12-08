@@ -28,6 +28,7 @@ import { ProviderUseSettingsStore } from "../main/provider-use-settings-store";
 import { HermesInstaller } from "../main/hermes-installer";
 import { isManagedToolRuntime } from "@openbot/contracts/agent-providers";
 import { buildHeadlessProviderAdmin, headlessProviderServiceOptions } from "./headless-provider-admin";
+import { buildHeadlessAppsServices } from "./headless-apps-services";
 import { toProviderRuntimeFailure } from "../main/provider-runtime-effects";
 import type { LocalSkillTools } from "../backend/agent/skill-tools";
 import type { ApprovalAutomationPolicy } from "../backend/agent/approval-automation";
@@ -112,6 +113,7 @@ interface Stack {
   browser: HeadlessBrowserHost | null;
   workflows: import("../backend/workflows/workflows").WorkflowsHandle;
   providerRuntimes: ProviderRuntimeManager;
+  apps: import("./headless-apps-services").HeadlessAppsServices;
 }
 
 async function fetchCustomModels(baseUrl: string, apiKey: string | null): Promise<{ id: string; name: string }[]> {
@@ -309,6 +311,16 @@ async function buildStack(): Promise<Stack> {
     storageSources: { database, mailbox, channels: agents.channels },
     providers: providerAdmin.providers,
   });
+  // Slice C: Apps dibangun sesudah builder karena MessagingService memakai
+  // sidebarLayout nyata yang builder bangun (urutan sama seperti desktop).
+  const appsServices = await buildHeadlessAppsServices({
+    services: agents,
+    centralAuth,
+    teamStore,
+    cipher,
+    sidebarLayout: adminServices.sidebarLayout,
+    dataDir: dir,
+  });
   headlessLocalSkillTools = adminServices.localSkillTools;
   headlessContextCompactionSize = adminServices.contextCompactionSize;
   // Workflow (opsi B): aktifkan kapabilitas workflow.
@@ -334,12 +346,16 @@ async function buildStack(): Promise<Stack> {
     // Pins sidebar nyata (builder yang sama): tanpa ini kapabilitas sidebar-pins-v1
     // dan sidebar-folder-pins-v1 (C11b) mati dan route pins membalas 400.
     sidebarPins: adminServices.sidebarPins as never,
+    // Slice C: Apps nyata — tanpa ini connectors-v1/plugin-catalog-v1 mati dan APK
+    // menampilkan blocked.update untuk bagian Apps.
+    connectors: appsServices.connectors as never,
+    pluginCatalogLoaded: appsServices.pluginCatalogLoaded,
     workflows: workflows as never,
     admin: adminServices.admin as never,
     appVersion: VERSION,
   });
   const localApiPort = await Effect.runPromise(api.start());
-  return { centralAuth, teamStore, api, localApiPort, identity, browser, workflows, providerRuntimes };
+  return { centralAuth, teamStore, api, localApiPort, identity, browser, workflows, providerRuntimes, apps: appsServices };
 }
 
 async function ensureRegistered(stack: Stack): Promise<void> {
@@ -473,6 +489,7 @@ async function main(): Promise<void> {
     if (stack.browser) tasks.push(stack.browser.dispose());
     tasks.push(Effect.runPromise(stack.workflows.close()));
     tasks.push(Effect.runPromise(stack.providerRuntimes.stop()));
+    tasks.push(stack.apps.stop());
     void Promise.allSettled(tasks).finally(() => process.exit(0));
   };
   process.once("SIGTERM", shutdown);

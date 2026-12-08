@@ -43,6 +43,7 @@ import {
 import type { AgentService } from "../backend/agent-service";
 import { SidebarPinStore } from "../main/sidebar-pin-store";
 import type { HeadlessProviderAdmin } from "./headless-provider-admin";
+import type { HeadlessAppsServices } from "./headless-apps-services";
 
 export interface HeadlessAdminServices {
   skills: SkillMarketplaceService;
@@ -65,6 +66,9 @@ export interface HeadlessAdminServices {
   /** C9: ukuran compaction per provider + resolver untuk AgentService. */
   contextCompactionSizes: ContextCompactionSizesControl;
   contextCompactionSize: (provider: string) => number | null;
+  /** Slice C: Apps (connectors + plugin catalog) — diteruskan ke opsi TeamApiServer. */
+  connectors?: import("../main/team-api/dependencies").TeamApiConnectors;
+  pluginCatalogLoaded?: () => boolean;
   admin: {
     skills: SkillMarketplaceService;
     marketplaceAgents: AgentMarketplaceService;
@@ -99,6 +103,13 @@ export async function buildHeadlessAdminServices(options: {
    * tanpa provider tetap jalan.
    */
   providers?: HeadlessProviderAdmin["providers"];
+  /**
+   * Slice C: Apps (connectors + plugin catalog) dari buildHeadlessAppsServices.
+   * Tanpa ini kapabilitas connectors-v1 / plugin-catalog-v1 mati dan APK menampilkan
+   * "runs an older OpenBot version that cannot connect apps". Opsional agar e2e lama
+   * tanpa Apps tetap jalan.
+   */
+  apps?: HeadlessAppsServices;
 }): Promise<HeadlessAdminServices> {
   const { centralAuth, agents, dataDir } = options;
   const listAgents = (): ReturnType<AgentService["listAgents"]> => agents.listAgents();
@@ -223,6 +234,9 @@ export async function buildHeadlessAdminServices(options: {
     agentLimit,
     contextCompactionSizes,
     contextCompactionSize: (provider: string) => openBotContextCompactionSize(contextCompactionSizesStore, provider),
+    ...(options.apps
+      ? { connectors: options.apps.connectors, pluginCatalogLoaded: options.apps.pluginCatalogLoaded }
+      : {}),
     admin: {
       skills,
       marketplaceAgents,
