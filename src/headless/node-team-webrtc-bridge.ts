@@ -2,6 +2,7 @@ import { EventEmitter } from "node:events";
 import { WebSocket } from "ws";
 import {
   SIGNAL_PROTOCOL_VERSION,
+  SIGNAL_TURN_REFRESH_INTERVAL_MS,
   type IceServer,
   type SignalClientMessage,
   type SignalServerMessage,
@@ -9,6 +10,7 @@ import {
 import { TEAM_PROTOCOL_V2_CHANNELS } from "@openbot/contracts/team-protocol/v2";
 import { encodeTeamWebRtcPayload, TeamWebRtcPayloadDecoder } from "@openbot/team-client";
 import { RTCPeerConnection } from "node-datachannel/polyfill";
+import { PeerConnection as NativePeerConnection } from "node-datachannel";
 import { Deferred, Effect } from "effect";
 
 export type TeamWebRtcChannel = "rpc" | "events" | "files" | "desktop";
@@ -53,11 +55,14 @@ interface ClientState {
   connectionId: string | null;
   sessionId: string;
   peerConnection: RTCPeerConnection | null;
+  nativePeerConnection: InstanceType<typeof NativePeerConnection> | null;
   channels: Partial<Record<TeamWebRtcChannel, RTCDataChannel>>;
   decoders: Partial<Record<TeamWebRtcChannel, TeamWebRtcPayloadDecoder>>;
   closed: boolean;
   graceTimer: ReturnType<typeof setTimeout> | null;
   connectedEmitted: boolean;
+  iceRestarts: number;
+  iceRestarting: boolean;
 }
 
 interface HostState {
@@ -69,6 +74,7 @@ interface HostState {
   iceServers: IceServer[];
   clients: Map<string, ClientState>;
   closed: boolean;
+  turnRefreshTimer: ReturnType<typeof setTimeout> | null;
 }
 
 const DATA_CHANNEL_LOW_BYTES = 64 * 1024;
@@ -77,6 +83,9 @@ const DESKTOP_CHANNEL_LABEL = "openbot.remote-desktop.signal.v1";
 // NAT rebinding). Wait this long for the connection to recover before treating
 // it as a real teardown, and nudge it with an ICE restart.
 const ICE_RECOVERY_GRACE_MS = 8_000;
+// Same ceiling the desktop renderer and the shared client apply: restart a
+// peer's ICE at most this many times, then drop it and let it rejoin fresh.
+const ICE_RESTART_LIMIT = 10;
 
 function channelKind(label: string): TeamWebRtcChannel | null {
   if (label === TEAM_PROTOCOL_V2_CHANNELS.rpc) return "rpc";
@@ -91,6 +100,15 @@ function sdpFingerprint(sdp: string | undefined): string | undefined {
     ?.match(/^a=fingerprint:sha-256\s+([^\r\n]+)$/imu)?.[1]
     ?.trim()
     .toUpperCase();
+}
+
+function iceUfrag(sdp: string | undefined): string | undefined {
+  return sdp?.match(/^a=ice-ufrag:(\S+)$/mu)?.[1];
+}
+
+function restartsIce(connection: RTCPeerConnection, offerSdp: string): boolean {
+  const current = iceUfrag(connection.remoteDescription?.sdp);
+  return current !== undefined && current !== iceUfrag(offerSdp);
 }
 
 function descriptionFingerprint(description: { sdp?: string } | null | undefined): string {
@@ -126,6 +144,7 @@ export class NodeTeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
       iceServers: [],
       clients: new Map(),
       closed: false,
+      turnRefreshTimer: null,
     };
     this.#hosts.set(state.id, state);
     this.#connectSignal(state);
@@ -189,7 +208,9 @@ export class NodeTeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
 
   readonly restartIce = Effect.fn("NodeTeamWebRtcBridge.restartIce")(function* (this: NodeTeamWebRtcBridge, peerId: string) {
     const client = this.#requireClient(peerId);
-    yield* Effect.tryPromise({ try: () => client.peerConnection!.restartIce(), catch: (cause) => new Error(String(cause)) });
+    const host = [...this.#hosts.values()].find((state) => state.clients.get(peerId) === client);
+    if (!host) return;
+    yield* Effect.promise(() => this.#restartIceRenegotiation(host, client));
   }).bind(this);
 
   readonly renewHostSignal = Effect.fn("NodeTeamWebRtcBridge.renewHostSignal")(function* (this: NodeTeamWebRtcBridge) {
@@ -266,6 +287,15 @@ export class NodeTeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
     if (message.type === "ready") {
       state.connectionId = message.connectionId ?? state.connectionId;
       state.iceServers = message.iceServers;
+      for (const client of state.clients.values()) {
+        try {
+          client.peerConnection?.setConfiguration({ iceServers: state.iceServers, bundlePolicy: "max-bundle" });
+        } catch {
+          // A closed peer connection rejects setConfiguration; the next
+          // peer-ready creates a fresh one with the current servers.
+        }
+      }
+      this.#scheduleTurnRefresh(state);
       this.emit("iceServers", state.id, structuredClone(state.iceServers));
       this.emit("signalReady", state.id);
       return;
@@ -298,11 +328,14 @@ export class NodeTeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
         connectionId: message.connectionId,
         sessionId: message.sessionId,
         peerConnection: null,
+        nativePeerConnection: null,
         channels: {},
         decoders: {},
         closed: false,
         graceTimer: null,
         connectedEmitted: false,
+        iceRestarts: 0,
+        iceRestarting: false,
       };
       state.clients.set(client.id, client);
       this.emit("incoming", client.id, {
@@ -326,6 +359,11 @@ export class NodeTeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
   async #handleClientSignal(state: HostState, client: ClientState, message: SignalServerMessage): Promise<void> {
     if (message.type === "offer") {
       const connection = client.peerConnection ?? this.#createPeerConnection(state, client);
+      const restartOffer = restartsIce(connection, message.sdp);
+      if (restartOffer && ++client.iceRestarts > ICE_RESTART_LIMIT) {
+        this.#dropClient(state, client);
+        return;
+      }
       await connection.setRemoteDescription({ type: "offer", sdp: message.sdp });
       const answer = await connection.createAnswer();
       await connection.setLocalDescription(answer);
@@ -351,15 +389,74 @@ export class NodeTeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
       return;
     }
     if (message.type === "ice-restart") {
-      await client.peerConnection?.restartIce();
+      await this.#restartIceRenegotiation(state, client);
     }
   }
 
+  async #restartIceRenegotiation(state: HostState, client: ClientState): Promise<boolean> {
+    const native = client.nativePeerConnection;
+    if (!native || !client.connectionId || client.closed || client.iceRestarting) return false;
+    if (++client.iceRestarts > ICE_RESTART_LIMIT) {
+      this.#dropClient(state, client);
+      return false;
+    }
+    client.iceRestarting = true;
+    try {
+      // libdatachannel's polyfill cannot restart ICE: restartIce() throws
+      // "Not implemented" and createOffer() replays the first deferred.
+      // Drive the native PeerConnection instead. A re-offer with custom
+      // ICE credentials crashes libdatachannel 0.24.6 from the stable
+      // state (verified on Windows under both Bun and Node), so re-offer
+      // with the existing credentials: the client still re-gathers and
+      // re-checks candidates on the new offer/answer exchange.
+      native.setLocalDescription("offer");
+      const offer = await this.#waitForNativeOffer(native);
+      if (!offer || client.closed) return false;
+      this.#sendSignal(state, {
+        type: "offer",
+        version: SIGNAL_PROTOCOL_VERSION,
+        connectionId: client.connectionId,
+        channel: "team",
+        sdp: offer,
+      });
+      return true;
+    } catch {
+      // Renegotiation failed; the grace timer still tears the peer down if
+      // it never returns to "connected".
+      return false;
+    } finally {
+      client.iceRestarting = false;
+    }
+  }
+
+  async #waitForNativeOffer(native: InstanceType<typeof NativePeerConnection>): Promise<string | null> {
+    const deadline = Date.now() + 5_000;
+    while (Date.now() < deadline) {
+      const local = native.localDescription();
+      if (local?.type === "offer" && local.sdp) return local.sdp;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    return null;
+  }
+
   #createPeerConnection(state: HostState, client: ClientState): RTCPeerConnection {
+    const native = new NativePeerConnection(`hadam-host-${client.id}`, {
+      iceServers: state.iceServers.flatMap((server) => {
+        const urls = Array.isArray(server.urls) ? server.urls : [server.urls];
+        return urls.map((url) => {
+          if (!server.username || !server.credential) return url;
+          const separator = url.indexOf(":");
+          if (separator < 0) return url;
+          return `${url.slice(0, separator)}:${server.username}:${server.credential}@${url.slice(separator + 1)}`;
+        });
+      }),
+    });
+    client.nativePeerConnection = native;
     const connection = new RTCPeerConnection({
       iceServers: state.iceServers,
       bundlePolicy: "max-bundle",
-    });
+      peerConnection: native,
+    } as ConstructorParameters<typeof RTCPeerConnection>[0]);
     client.peerConnection = connection;
     connection.onicecandidate = (event: unknown) => {
       const candidate = (event as { candidate: { candidate: string; sdpMid: string | null; sdpMLineIndex: number | null } | null }).candidate;
@@ -380,14 +477,21 @@ export class NodeTeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
       if (kind) this.#bindDataChannel(client, kind, channel);
     };
     connection.onconnectionstatechange = () => {
-      if (connection.connectionState === "failed") this.emit("error", client.id, "webrtc_failed", "The peer connection failed.");
       if (connection.connectionState === "connected") {
         this.#clearGraceTimer(client);
         return;
       }
       if (connection.connectionState === "disconnected") {
         // Transient on mobile networks; try to recover instead of tearing down.
-        this.#beginIceRecovery(client);
+        this.#beginIceRecovery(state, client);
+        return;
+      }
+      if (connection.connectionState === "failed") {
+        // Keep the existing error surface for observers, then recover: a
+        // failed connection never returns on its own, so renegotiate ICE
+        // and let the grace timer tear the peer down if it stays down.
+        this.emit("error", client.id, "webrtc_failed", "The peer connection failed.");
+        this.#beginIceRecovery(state, client);
         return;
       }
       if (connection.connectionState === "closed") {
@@ -398,13 +502,9 @@ export class NodeTeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
     return connection;
   }
 
-  #beginIceRecovery(client: ClientState): void {
+  #beginIceRecovery(state: HostState, client: ClientState): void {
     if (client.closed || client.graceTimer) return;
-    try {
-      void client.peerConnection?.restartIce();
-    } catch {
-      // restartIce is best-effort; the grace timer still guards recovery.
-    }
+    void this.#restartIceRenegotiation(state, client);
     client.graceTimer = setTimeout(() => {
       client.graceTimer = null;
       if (client.closed) return;
@@ -419,6 +519,22 @@ export class NodeTeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
     if (!client.graceTimer) return;
     clearTimeout(client.graceTimer);
     client.graceTimer = null;
+  }
+
+  #scheduleTurnRefresh(state: HostState): void {
+    if (state.turnRefreshTimer) clearTimeout(state.turnRefreshTimer);
+    state.turnRefreshTimer = null;
+    if (state.closed) return;
+    state.turnRefreshTimer = setTimeout(() => {
+      state.turnRefreshTimer = null;
+      if (state.closed) return;
+      this.#sendSignal(state, {
+        type: "turn-refresh",
+        version: SIGNAL_PROTOCOL_VERSION,
+        connectionId: null,
+      });
+      this.#scheduleTurnRefresh(state);
+    }, SIGNAL_TURN_REFRESH_INTERVAL_MS);
   }
 
   #bindDataChannel(client: ClientState, kind: TeamWebRtcChannel, channel: RTCDataChannel): void {
@@ -472,6 +588,7 @@ export class NodeTeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
     this.#clearGraceTimer(client);
     client.peerConnection?.close();
     client.peerConnection = null;
+    client.nativePeerConnection = null;
     client.channels = {};
     client.decoders = {};
     this.emit("disconnected", client.id);
@@ -482,6 +599,8 @@ export class NodeTeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
     const state = this.#hosts.get(peerId);
     if (!state) return;
     state.closed = true;
+    if (state.turnRefreshTimer) clearTimeout(state.turnRefreshTimer);
+    state.turnRefreshTimer = null;
     for (const client of [...state.clients.values()]) this.#dropClient(state, client);
     state.socket?.close();
     state.socket = null;
