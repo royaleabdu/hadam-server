@@ -467,6 +467,7 @@ export interface AgentServiceOptions {
   contextCompactionTimeoutMs?: number;
   cacheExpiryCompactionDelayMs?: number;
   cacheExpiryCompaction?: () => boolean;
+  contextCompactionSize?: (provider: AgentProvider) => number | null;
   mediaApprovalCredits?: () => MediaApprovalCreditsSetting;
   creditAsks?: {
     muted: (personIds: readonly string[]) => boolean;
@@ -1311,6 +1312,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       timeoutMs: options.contextCompactionTimeoutMs,
       cacheExpiryDelayMs: options.cacheExpiryCompactionDelayMs,
       cacheExpiryEnabled: options.cacheExpiryCompaction,
+      compactionSize: options.contextCompactionSize,
       changed: () => this.#emitRuntimeSnapshot(),
       store,
       providers: this.#providers,

@@ -210,12 +210,14 @@ async function buildStack(): Promise<Stack> {
   const browserDep = (browser ?? makeHeadlessBrowser()) as never;
 
   let headlessLocalSkillTools: LocalSkillTools | undefined;
+  let headlessContextCompactionSize: ((provider: string) => number | null) | undefined;
   const agents = new AgentService({
     store,
     mailbox,
     browser: browserDep,
     credentials: credentials as never,
     approvalAutomation,
+    contextCompactionSize: (provider) => headlessContextCompactionSize?.(provider) ?? null,
     localSkillTools: () => {
       if (!headlessLocalSkillTools) throw new Error("Local skill tools are not ready yet.");
       return headlessLocalSkillTools;
@@ -246,6 +248,7 @@ async function buildStack(): Promise<Stack> {
     storageSources: { database, mailbox, channels: agents.channels },
   });
   headlessLocalSkillTools = adminServices.localSkillTools;
+  headlessContextCompactionSize = adminServices.contextCompactionSize;
   // Workflow (opsi B): aktifkan kapabilitas workflow.
   const workflows = await buildHeadlessWorkflows({ agents, mailbox, database });
 

@@ -29,6 +29,17 @@ import {
   HostAgentLimitPreferenceStore,
   hostAgentLimitSetting,
 } from "../main/host-agent-limit-preference-store";
+import {
+  claudeCompactWindowControl,
+  createClaudeCompactWindowPreferenceStore,
+} from "../main/claude-compact-window-preference-store";
+import {
+  contextCompactionSizesControl,
+  createContextCompactionSizesPreferenceStore,
+  openBotContextCompactionSize,
+  type ContextCompactionSizesControl,
+  type ContextCompactionSizesPreferenceStore,
+} from "../main/context-compaction-sizes-preference-store";
 import type { AgentService } from "../backend/agent-service";
 
 export interface HeadlessAdminServices {
@@ -47,6 +58,9 @@ export interface HeadlessAdminServices {
   sidebarLayout: SidebarLayoutStore;
   /** C6: batasi jumlah agent (1–500, default 100). */
   agentLimit: HostAgentLimitSetting;
+  /** C9: ukuran compaction per provider + resolver untuk AgentService. */
+  contextCompactionSizes: ContextCompactionSizesControl;
+  contextCompactionSize: (provider: string) => number | null;
   admin: {
     skills: SkillMarketplaceService;
     marketplaceAgents: AgentMarketplaceService;
@@ -54,6 +68,7 @@ export interface HeadlessAdminServices {
     folders: ReturnType<typeof createAgentFolders>;
     channelFolders: ReturnType<typeof createChannelFolders>;
     agentLimit: HostAgentLimitSetting;
+    contextCompactionSizes: ContextCompactionSizesControl;
   };
 }
 
@@ -149,6 +164,23 @@ export async function buildHeadlessAdminServices(options: {
   await Effect.runPromise(hostAgentLimitPreference.load());
   const agentLimit = hostAgentLimitSetting(hostAgentLimitPreference, () => listAgents().length);
 
+  // C9: ukuran compaction per provider (default 0.86: 200K). Claude memakai store
+  // compact-window yang sudah ada; provider lain memakai store sizes baru dan
+  // resolver-nya diteruskan ke AgentService (compactionSize) dari server-main.
+  const claudeCompactWindowStore = createClaudeCompactWindowPreferenceStore(
+    join(dataDir, "openbot-claude-compact-window-v1.json"),
+  );
+  await Effect.runPromise(claudeCompactWindowStore.load());
+  const claudeCompactWindow = claudeCompactWindowControl(claudeCompactWindowStore, () => undefined);
+  const contextCompactionSizesStore: ContextCompactionSizesPreferenceStore =
+    createContextCompactionSizesPreferenceStore(join(dataDir, "openbot-context-compaction-sizes-v1.json"));
+  await Effect.runPromise(contextCompactionSizesStore.load());
+  const contextCompactionSizes = contextCompactionSizesControl(
+    contextCompactionSizesStore,
+    claudeCompactWindow,
+    () => undefined,
+  );
+
   // Folder: tanpa ini kapabilitas agent-folders-v1/channel-folders-v1 mati dan APK
   // tidak bisa membuat folder agent (desktop memasangnya di application-services).
   const folders = createAgentFolders({ service: agents, userDataPath: dataDir });
@@ -171,7 +203,9 @@ export async function buildHeadlessAdminServices(options: {
     channelFolders,
     sidebarLayout,
     agentLimit,
-    admin: { skills, marketplaceAgents, agentTemplates, folders, channelFolders, agentLimit },
+    contextCompactionSizes,
+    contextCompactionSize: (provider: string) => openBotContextCompactionSize(contextCompactionSizesStore, provider),
+    admin: { skills, marketplaceAgents, agentTemplates, folders, channelFolders, agentLimit, contextCompactionSizes },
   };
 }
 
