@@ -9,7 +9,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - **Slug:** hadam
 - **Dibuat:** 2026-12-04
 - **Terakhir diperbarui:** 2026-12-08
-- **last_scanned_commit:** 6da256f
+- **last_scanned_commit:** 5eee669
 - **last_scanned_at:** 2026-12-08
 - **Pengelola:** faham-project
 
@@ -100,6 +100,15 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | F-021 | User tidak bisa menambah provider lewat APK (hanya OpenCode); klaim 8 provider keliru konteks; C11b folder pins hijau semu | Daftar 8 nama C9 adalah `CONTEXT_COMPACTION_SIZE_PROVIDERS` (kunci ukuran compaction), bukan provider tersedia. Halaman provider digerbang `admin.providers` (`team-api-server.ts:3537-3555`) yang headless tidak pasang; image hanya berisi CLI opencode. C11b: gate `sidebarPins !== undefined` tidak pernah dipasang `server-main`, e2e folders mengonstruksi `SidebarPinStore` manual | Slice A: `SidebarPinStore` dari builder (`openbot-sidebar-pins-v1.json`, `load()`) diteruskan ke `TeamApiServer`; e2e folders mengambil pin dari builder sehingga hijau berarti terpasang. Slice B: `ProviderUseSettingsStore` + `HermesInstaller` + `ProviderRuntimeManager` sebelum `AgentService` (late binding), `createCustomProviderChanges` sesudah service, `admin.providers` lewat builder; e2e providers dari builder produksi (`HEADLESS_PROVIDERS_OK`). Bukti NAS container Slice A: `HEADLESS_FOLDERS_OK` + log provider-runtime mengonfirmasi layer CLI (semua selain opencode not-installed/error) | resolved | team-api/provider | src/headless/headless-provider-admin.ts, src/headless/server-main.ts | 1x (2026-12-08) |
 
 ## 5. Catatan sesi
+
+### 2026-12-08 - sesi (13) — Slice C: wiring Apps (connectors + plugin catalog) selesai lokal
+- Commit: `c25b2ba` (fix) + `5eee669` (e2e). Runtime HEAD `5eee669` (docs terpisah menyusul).
+- Atas instruksi user "Aku butuh bagian dari apps itu dari apk maupun desktop" setelah pesan APK "cannot connect apps" (blocked.update). Gate produksi: `connectors-v1` <- `options.connectors !== undefined`; `plugin-catalog-v1` <- `pluginCatalogLoaded() === true` (hanya sesudah katalog remote pertama dimuat).
+- Implementasi: modul baru `src/headless/headless-apps-services.ts` meniru `createMessagingServices` desktop (MessagingService + drivers Slack/Discord/Telegram/WhatsApp, SignalIngress, GitHubRelay, GitHubConnectorService, PluginCatalogService); accountSession = centralAuth headless, readHostId dari teamStore, openExternal no-op (tidak ada browser). Builder admin menerima `apps?` opsional (e2e lama tetap jalan); server-main membangun Apps sesudah builder (sidebarLayout nyata) lalu meneruskan connectors/pluginCatalogLoaded ke TeamApiServer. `stop()` saat shutdown.
+- Bukti lokal: `HEADLESS_APPS_OK` — `CAP_CONNECTORS_V9 ok=true`, `CAP_PLUGIN_CATALOG_V10 ok=true` (sesudah satu `load()` katalog), `GITHUB_STATUS 200`; regresi providers/folders hijau; typecheck file disentuh bersih.
+- Jebakan Slice C: (1) `plugin-catalog-v1` placement V10 dan hanya teriklankan sesudah katalog remote dimuat — memeriksa string di V10 sebelum load pertama selalu false; header protokol wajib (tanpa itu 426). (2) `Effect.runPromise` mengembalikan Promise — `.pipe` sesudahnya error; bungkus Effect di dalamnya. (3) Driver/failure/catalog path persisnya dari import desktop (slack/slack-driver dst), bukan tebakan flat.
+- Sisa: rebuild NAS + bukti container `HEADLESS_APPS_OK` + uji visual user (bagian Apps terbuka di APK setelah re-pair; katalog butuh egress ke API OpenBot).
+
 
 ### 2026-12-08 - sesi (12) â€” Slice B: wiring admin.providers produksi selesai lokal
 - Commit: `be99ade` (fix) + `6da256f` (e2e). Runtime HEAD `6da256f` (docs terpisah menyusul).
