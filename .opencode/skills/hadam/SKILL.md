@@ -106,7 +106,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - Jebakan ditemukan e2e offline: `bridge.once("error")` terpicu event klien lalu dilepas Node (waiter kehilangan event host) + `emit("error")` tanpa listener permanen melempar `ERR_UNHANDLED_ERROR` — helper kini listener permanen + cleanup.
 - Bukti NAS (Synology, container): `HEADLESS_FOLDERS_OK` + `HEADLESS_PUBLISH_LIFECYCLE_OK` via `docker exec hadam env -u HADAM_DATA_DIR bun /app/scripts/<e2e>.ts` — cap folder true, folders/sidebar 200; lifecycle offline hijau.
 - Koreksi flap (F-018): fiber `gateway.start` sukses terbaca sebagai fiber mati → publish flap → APK `host_unavailable`/`permission_denied` setelah rebuild F-017. Kini hanya `Exit.isFailure` yang restart (`startFiberRestart`). Bukti NAS: log `Host is online on Signal.` tunggal tanpa `Signal publish restarting` berulang + user konfirmasi server online di APK.
-- Sisa: konfirmasi visual user membuat folder agent/sidebar di APK (bila cache kapabilitas lama tertahan, hapus lalu pair ulang server). Log encode `Invalid Team protocol` dari sesi ini belum terkonfirmasi hilang — bila masih muncul, telusuri route-nya terpisah.
+- Sisa: — (folder agent sudah bisa digunakan di APK, konfirmasi user 2026-12-08). Log encode `Invalid Team protocol` dari sesi ini belum terkonfirmasi hilang — bila masih muncul, telusuri route-nya terpisah.
 
 ### 2026-12-07 - sesi (7) — Workflow channelsUnsupported diperbaiki & terverifikasi NAS
 - Commit: `a9f51e5` (fix wiring) + `faa889d` (e2e regresi), push `faa889d`.
