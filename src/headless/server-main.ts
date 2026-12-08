@@ -286,6 +286,8 @@ async function buildStack(): Promise<Stack> {
     agentTasks: agents as never,
     storage: adminServices.storage as never,
     libraryFolders: adminServices.libraryFolders as never,
+    // Folder sidebar nyata: tanpa ini mutate sidebar membalas 503 unavailable.
+    sidebarLayout: adminServices.sidebarLayout as never,
     workflows: workflows as never,
     admin: adminServices.admin as never,
     appVersion: VERSION,

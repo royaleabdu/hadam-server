@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { Effect } from "effect";
 import type { OpenBotDatabase } from "../backend/openbot-database";
 import type { MailboxStore } from "../backend/mailbox-store";
+import { SidebarLayoutStore } from "../backend/sidebar-layout-store";
 import { StorageUsageScanner, StorageUsageService, type StorageUsageSources } from "../backend/storage-usage";
 import { WorkflowRunStore } from "../backend/workflows/workflow-run-store";
 import { WorkflowStore } from "../backend/workflows/workflow-store";
@@ -18,6 +19,8 @@ import { githubSkillSource } from "../main/github-skill-source";
 import { AgentMarketplaceService } from "../main/agent-marketplace-service";
 import { AgentTemplateService } from "../main/agent-template-service";
 import { LibraryFoldersService } from "../main/library-folders-service";
+import { createAgentFolders } from "../main/agent-folders";
+import { createChannelFolders } from "../main/channel-folders";
 import { localSkillTools } from "../main/local-skill-tools";
 import type { LocalSkillTools } from "../backend/agent/skill-tools";
 import { LibraryFoldersStore } from "../backend/library-folders-store";
@@ -37,12 +40,19 @@ export interface HeadlessAdminServices {
   /** S3 Files: storage nyata (usage/diskUse/delete/clear) bila sources tersedia, else stub valid. */
   storage: unknown;
   libraryFolders: LibraryFoldersService;
+  /** Folder agent + channel (route admin folders) — aktifkan agent-folders-v1/channel-folders-v1. */
+  folders: ReturnType<typeof createAgentFolders>;
+  channelFolders: ReturnType<typeof createChannelFolders>;
+  /** Layout sidebar nyata (folder sidebar APK) — ganti stub unavailable 503 di TeamApiServer. */
+  sidebarLayout: SidebarLayoutStore;
   /** C6: batasi jumlah agent (1–500, default 100). */
   agentLimit: HostAgentLimitSetting;
   admin: {
     skills: SkillMarketplaceService;
     marketplaceAgents: AgentMarketplaceService;
     agentTemplates: AgentTemplateService;
+    folders: ReturnType<typeof createAgentFolders>;
+    channelFolders: ReturnType<typeof createChannelFolders>;
     agentLimit: HostAgentLimitSetting;
   };
 }
@@ -139,6 +149,17 @@ export async function buildHeadlessAdminServices(options: {
   await Effect.runPromise(hostAgentLimitPreference.load());
   const agentLimit = hostAgentLimitSetting(hostAgentLimitPreference, () => listAgents().length);
 
+  // Folder: tanpa ini kapabilitas agent-folders-v1/channel-folders-v1 mati dan APK
+  // tidak bisa membuat folder agent (desktop memasangnya di application-services).
+  const folders = createAgentFolders({ service: agents, userDataPath: dataDir });
+  const channelFolders = createChannelFolders({ service: agents, userDataPath: dataDir, browse: folders.browse });
+
+  // Layout sidebar nyata: tanpa ini TeamApiServer memakai stub unavailable (mutate 503),
+  // sehingga membuat folder sidebar di APK selalu gagal.
+  const sidebarLayout = new SidebarLayoutStore(join(dataDir, "openbot-sidebar-layout-v1.json"));
+  await Effect.runPromise(sidebarLayout.initialize());
+  await Effect.runPromise(sidebarLayout.reconcileAgents(agents.sidebarChatIds()));
+
   return {
     skills,
     localSkillTools: localSkillTools(skills),
@@ -146,8 +167,11 @@ export async function buildHeadlessAdminServices(options: {
     agentTemplates,
     storage,
     libraryFolders,
+    folders,
+    channelFolders,
+    sidebarLayout,
     agentLimit,
-    admin: { skills, marketplaceAgents, agentTemplates, agentLimit },
+    admin: { skills, marketplaceAgents, agentTemplates, folders, channelFolders, agentLimit },
   };
 }
 
