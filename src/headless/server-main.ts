@@ -269,6 +269,9 @@ async function buildStack(): Promise<Stack> {
     libraryFolders: adminServices.libraryFolders as never,
     // Folder sidebar nyata: tanpa ini mutate sidebar membalas 503 unavailable.
     sidebarLayout: adminServices.sidebarLayout as never,
+    // Pins sidebar nyata (builder yang sama): tanpa ini kapabilitas sidebar-pins-v1
+    // dan sidebar-folder-pins-v1 (C11b) mati dan route pins membalas 400.
+    sidebarPins: adminServices.sidebarPins as never,
     workflows: workflows as never,
     admin: adminServices.admin as never,
     appVersion: VERSION,

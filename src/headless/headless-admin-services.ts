@@ -41,6 +41,7 @@ import {
   type ContextCompactionSizesPreferenceStore,
 } from "../main/context-compaction-sizes-preference-store";
 import type { AgentService } from "../backend/agent-service";
+import { SidebarPinStore } from "../main/sidebar-pin-store";
 
 export interface HeadlessAdminServices {
   skills: SkillMarketplaceService;
@@ -56,6 +57,8 @@ export interface HeadlessAdminServices {
   channelFolders: ReturnType<typeof createChannelFolders>;
   /** Layout sidebar nyata (folder sidebar APK) — ganti stub unavailable 503 di TeamApiServer. */
   sidebarLayout: SidebarLayoutStore;
+  /** Pins sidebar nyata (pinned chats + folder pins C11b) — tanpa ini kapabilitas sidebar-pins-v1/sidebar-folder-pins-v1 mati di headless. */
+  sidebarPins: SidebarPinStore;
   /** C6: batasi jumlah agent (1–500, default 100). */
   agentLimit: HostAgentLimitSetting;
   /** C9: ukuran compaction per provider + resolver untuk AgentService. */
@@ -192,6 +195,12 @@ export async function buildHeadlessAdminServices(options: {
   await Effect.runPromise(sidebarLayout.initialize());
   await Effect.runPromise(sidebarLayout.reconcileAgents(agents.sidebarChatIds()));
 
+  // Pins sidebar nyata: tanpa ini kapabilitas sidebar-pins-v1 (+ folder pins C11b)
+  // tidak diiklankan dan route pins membalas 400 sidebarPinsUnsupported — e2e lama
+  // mengonstruksi store sendiri sehingga hijau semu. Nama file mengikuti desktop.
+  const sidebarPins = new SidebarPinStore(join(dataDir, "openbot-sidebar-pins-v1.json"));
+  await Effect.runPromise(sidebarPins.load());
+
   return {
     skills,
     localSkillTools: localSkillTools(skills),
@@ -202,6 +211,7 @@ export async function buildHeadlessAdminServices(options: {
     folders,
     channelFolders,
     sidebarLayout,
+    sidebarPins,
     agentLimit,
     contextCompactionSizes,
     contextCompactionSize: (provider: string) => openBotContextCompactionSize(contextCompactionSizesStore, provider),
