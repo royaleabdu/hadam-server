@@ -170,3 +170,10 @@ gates:
 - Bukti lokal: `HEADLESS_WORKFLOW_CHANNELS_OK` (cap `channel-chats-v1` + `workflows-channels-v1` true, list 200 berisi channel seed, output step `done`, 1 catatan coordinator terposting); regresi `SKILLS_MARKETPLACE_OK`, `HEADLESS_SKILL_TOOLS_OK`
 - Bukti NAS: `HEADLESS_WORKFLOW_CHANNELS_OK` (jalankan e2e di container dengan `env -u HADAM_DATA_DIR` — guard M-12 menolak direktori produksi `/data` sebagaimana mestinya)
 - Sisa: konfirmasi visual user di APK/desktop; bila APK memakai cache kapabilitas lama, hapus lalu pair ulang server di aplikasi
+
+## Folder agent + putus-sambung — 2026-12-08
+- Status: tervalidasi lokal; verifikasi NAS menunggu rebuild (F-016/F-017)
+- Folder (F-016): user tidak bisa membuat folder agent di APK karena headless tak memasang `admin.folders`/`channelFolders` (kapabilitas mati) dan `sidebarLayout` stub unavailable (mutate 503). Kini `createAgentFolders` + `createChannelFolders` + `SidebarLayoutStore` nyata dipasang seperti desktop; e2e `HEADLESS_FOLDERS_OK`.
+- Putus-sambung (F-017): `publishLoop` lama stop/start gateway pada signal event pertama setelah ready (termasuk error peer klien) → semua peer terputus. Kini helper `signal-watch.ts` memfilter peerId host dan publish hanya direstart bila recovery internal gagal total / fiber start mati; e2e offline `HEADLESS_PUBLISH_LIFECYCLE_OK`.
+- Bukti lokal: kedua e2e hijau; regresi `SKILLS_MARKETPLACE_OK`, `HEADLESS_WORKFLOW_CHANNELS_OK`, `HEADLESS_BRIDGE_SIGNAL_OK`; typecheck file disentuh bersih
+- Sisa: rebuild NAS + jalankan kedua e2e di container (`env -u HADAM_DATA_DIR`) + konfirmasi visual APK; log encode `Invalid Team protocol` belum terkonfirmasi hilang — telusuri terpisah bila masih muncul
