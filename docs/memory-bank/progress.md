@@ -189,8 +189,9 @@ gates:
 - Sisa: uji visual user di APK setelah rebuild NAS
 
 ## Cherry-pick 0.86 C7 + C8 — 2026-12-08
-- Status: tervalidasi lokal (NAS pending)
+- Status: tervalidasi lokal + NAS Synology (container kedua e2e)
 - C7 relist model (`567c42d`+`24cd332`): flag `relistWhileRunning` pada driver opencode+pi; model baru muncul tanpa restart.
 - C8 mailbox missing-message (`d2c6d3f`+`2e524ac`): read paths lewati delivery yatim (warn-once), load buang sebagai skipped row, `unresolvedAgentIds()` untuk `list_agents`.
 - Bukti lokal: `HEADLESS_MODEL_RELIST_OK`, `HEADLESS_MAILBOX_MISSING_OK`; regresi mailbox lama, skill-tools, folders, skills/marketplace hijau; typecheck bersih.
-- Sisa: rebuild NAS + bukti container kedua e2e + uji visual user
+- Bukti NAS: kedua e2e OK di container — C7 `AFTER_REREAD` memuat `added-model`, C8 log `skippedRows` pada reload + `UNRESOLVED_BEFORE_RELOAD ok=true`
+- Sisa: uji visual user (model baru muncul di picker tanpa restart)

@@ -75,8 +75,8 @@ Kelima item selesai dan terverifikasi lokal, satu fix per commit (fix + e2e), pu
 | C9 context-compaction-sizes | `3d205f6` + `6095bd8` | `HEADLESS_CONTEXT_COMPACTION_SIZES_OK` |
 | C11a queue-welcome | `bb99099` + `06fccbd` | `HEADLESS_QUEUE_WELCOME_OK` |
 | C10 routine-check-scripts | `4f8e0b1` + `7f0d417` | `HEADLESS_ROUTINE_CHECK_SCRIPTS_OK` lokal (exec wake-only di Windows) + NAS container `EXEC skip=skip wake=wake windows=false` |
-| C7 relist opencode/pi | `567c42d` + `24cd332` | `HEADLESS_MODEL_RELIST_OK` |
-| C8 mailbox missing-message | `d2c6d3f` + `2e524ac` | `HEADLESS_MAILBOX_MISSING_OK` |
+| C7 relist opencode/pi | `567c42d` + `24cd332` | `HEADLESS_MODEL_RELIST_OK` lokal + NAS container (`AFTER_REREAD` memuat `added-model`) |
+| C8 mailbox missing-message | `d2c6d3f` + `2e524ac` | `HEADLESS_MAILBOX_MISSING_OK` lokal + NAS container (`skippedRows` di log reload) |
 
 Catatan port: routing kapabilitas asing di-import dari modul kontraknya masing-masing; `current.ts` mengekspor ulang semua konstanta kapabilitas. C10 membutuhkan migrasi append 0074 (index, dari upstream) dan 0075 (kolom `check_script`) — 0076 (WhatsApp every-message) sengaja tidak dibawa (di luar C9–C11). Claude default compaction berubah `null` → `200_000` mengikuti 0.86. Regresi lama tetap hijau: skills/marketplace, workflow channels, publish lifecycle, bridge-signal, folders.
 
