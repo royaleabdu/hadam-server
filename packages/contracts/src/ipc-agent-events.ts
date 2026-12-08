@@ -112,7 +112,7 @@ export type AgentEvent =
       server: ServerNotificationLevel | null;
       agents: AgentNotificationLevelEntry[];
     }
-  | { type: "sidebar-pins-changed"; items: SidebarPin[]; updatedAt: string | null }
+  | { type: "sidebar-pins-changed"; items: SidebarPin[]; folderItems?: SidebarPin[]; updatedAt: string | null }
   | { type: "agent-access-changed"; revision: number }
   | { type: "conversation"; snapshot: ConversationSnapshot }
   | { type: "conversation-invalidated"; agentId: string; revision: number }
@@ -277,7 +277,7 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
     case "agent-notification-levels-changed":
       return isAgentNotificationLevelsSnapshot({ server: value.server, agents: value.agents });
     case "sidebar-pins-changed":
-      return isSidebarPinsSnapshot({ items: value.items, updatedAt: value.updatedAt });
+      return isSidebarPinsSnapshot({ items: value.items, folderItems: value.folderItems, updatedAt: value.updatedAt });
     case "agent-access-changed":
       return isNumber(value.revision) && Number.isSafeInteger(value.revision) && value.revision >= 0;
     case "conversation":
