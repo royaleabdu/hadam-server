@@ -20,6 +20,7 @@ import { createHeadlessCentralAuthManager } from "./account-access";
 import { createControlServer, type ControlServer } from "./control-server";
 import { createHostStub } from "./host-stub";
 import { createHeadlessSecretStorage, SECRET_STORAGE_KEY_FILE } from "./secret-storage";
+import { isHostSignalEvent, shouldRestartPublish, waitForHostSignal, type SignalOutcome } from "./signal-watch";
 import { CustomProviderStore } from "../main/custom-provider-store";
 import { ProviderCredentialStore } from "../main/provider-credential-store";
 import type { LocalSkillTools } from "../backend/agent/skill-tools";
@@ -35,36 +36,11 @@ const VERSION = process.env.HADAM_VERSION?.trim() || "0.0.0";
 const CONTROL_SOCKET_FILE = "control.sock";
 const RECONNECT_DELAY_MS = 5_000;
 // M-01: batas tunggu Signal ready; tanpa ini publishLoop bisa menggantung selamanya
-// bila gateway.start gagal sebelum signalReady/signalClosed.
+// bila gateway.start gagal sebelum signalReady/signalClosed. Penjagaan lifecycle
+// (filter peerId host + keputusan restart) ada di signal-watch.ts agar teruji offline.
 const SIGNAL_READY_TIMEOUT_MS = 30_000;
-
-// M-01: tunggu event Signal berikutnya dengan `once` + race + timeout + cleanup.
-// Mengembalikan event yang menang ("signalReady" | "signalClosed" | "error" |
-// "timeout"); listener selalu dilepas di finally agar tak menumpuk tiap iterasi.
-function waitForSignal(
-  bridge: NodeTeamWebRtcBridge,
-  timeoutMs: number,
-): Promise<"signalReady" | "signalClosed" | "error" | "timeout"> {
-  return new Promise((resolve) => {
-    let settled = false;
-    const finish = (outcome: "signalReady" | "signalClosed" | "error" | "timeout") => {
-      if (settled) return;
-      settled = true;
-      if (timer !== null) clearTimeout(timer);
-      bridge.removeListener("signalReady", onReady);
-      bridge.removeListener("signalClosed", onClosed);
-      bridge.removeListener("error", onError);
-      resolve(outcome);
-    };
-    const onReady = () => finish("signalReady");
-    const onClosed = () => finish("signalClosed");
-    const onError = () => finish("error");
-    const timer = Number.isFinite(timeoutMs) ? setTimeout(() => finish("timeout"), timeoutMs) : null;
-    bridge.once("signalReady", onReady);
-    bridge.once("signalClosed", onClosed);
-    bridge.once("error", onError);
-  });
-}
+// Defensif: bila fiber start mati tanpa recoveryFailure, publishLoop tetap berputar.
+const PUBLISH_WATCH_POLL_MS = 30_000;
 
 // Generic auto-stub: every property/call yields another stub. Used where the
 // consumer only needs the dependency to exist and never inspects return values
@@ -314,21 +290,29 @@ async function ensureRegistered(stack: Stack): Promise<void> {
 
 async function publishLoop(stack: Stack): Promise<void> {
   const bridge = new NodeTeamWebRtcBridge();
+  const hostId = stack.identity.serverId;
+  // Paritas desktop: gateway men-recover Signal sendiri (move keepsOpenPeers tanpa
+  // stop). Publish hanya direstart bila recovery internal gagal total
+  // (onSignalRecoveryFailure) atau fiber start mati — bukan pada signal event biasa.
+  let recoveryFailed = false;
   const gateway = new TeamWebRtcHostGateway({
     bridge,
     store: stack.teamStore,
     appVersion: VERSION,
     transferDirectory: join(dataDir(), "transfers"),
-    renewSignal: (hostId, failedSignalUrl) =>
+    renewSignal: (id, failedSignalUrl) =>
       Effect.mapError(
         failedSignalUrl === undefined
-          ? stack.centralAuth.issueRemoteHostTicket(hostId, {})
-          : stack.centralAuth.issueRemoteHostTicket(hostId, { failedSignalUrl }),
+          ? stack.centralAuth.issueRemoteHostTicket(id, {})
+          : stack.centralAuth.issueRemoteHostTicket(id, { failedSignalUrl }),
         toWorkflowError,
       ),
     renewalRefused: isFinalClientError,
     verifyClientTicket: (ticket) => Effect.mapError(stack.centralAuth.verifyRemoteSessionTicket(ticket), toWorkflowError),
-    onSignalRecoveryFailure: (_error, reason) => logger.warn(`Signal recovery failed: ${reason}.`),
+    onSignalRecoveryFailure: (_error, reason) => {
+      recoveryFailed = true;
+      logger.warn(`Signal recovery failed: ${reason}. Publish will restart.`);
+    },
   });
 
   for (;;) {
@@ -339,16 +323,16 @@ async function publishLoop(stack: Stack): Promise<void> {
     }
     let bootstrap: { signalUrl: string; ticket: string };
     try {
-      bootstrap = await Effect.runPromise(stack.centralAuth.issueRemoteHostTicket(stack.identity.serverId, {}));
+      bootstrap = await Effect.runPromise(stack.centralAuth.issueRemoteHostTicket(hostId, {}));
     } catch (error) {
       logger.warn(`Could not issue host ticket: ${error instanceof Error ? error.message : String(error)}`);
       await new Promise((resolve) => setTimeout(resolve, RECONNECT_DELAY_MS));
       continue;
     }
-    // M-01: fiber gateway.start kini teramati; kegagalannya tak lagi senyap.
-    // (Effect v4: Fiber.await(fiber) + Exit.isFailure, bukan fiber.await()/Cause.isFailure.)
+    recoveryFailed = false;
+    let startFiberEnded = false;
     const fiber = Effect.runFork(
-      gateway.start({ hostId: stack.identity.serverId, signalUrl: bootstrap.signalUrl, ticket: bootstrap.ticket, localApiPort: stack.localApiPort }),
+      gateway.start({ hostId, signalUrl: bootstrap.signalUrl, ticket: bootstrap.ticket, localApiPort: stack.localApiPort }),
     );
     void Effect.runPromise(
       Fiber.await(fiber).pipe(
@@ -357,18 +341,29 @@ async function publishLoop(stack: Stack): Promise<void> {
             ? Effect.sync(() => logger.warn(`Signal gateway fiber ended: ${String(exit)}`))
             : Effect.void,
         ),
+        Effect.tap(() =>
+          Effect.sync(() => {
+            startFiberEnded = true;
+          }),
+        ),
         Effect.ignore,
       ),
     );
-    const outcome = await waitForSignal(bridge, SIGNAL_READY_TIMEOUT_MS);
+    const outcome: SignalOutcome = await waitForHostSignal(bridge, hostId, SIGNAL_READY_TIMEOUT_MS);
     if (outcome === "signalReady") {
       logger.info("Host is online on Signal.");
-      // Tunggu Signal tutup (atau error/timeout defensif), lalu reconnect.
-      await waitForSignal(bridge, Number.POSITIVE_INFINITY);
-      logger.warn("Signal closed. Reconnecting.");
+      // Setelah online, JANGAN stop/start pada signal event pertama: gateway
+      // men-recover close/move sendiri dan peer WebRTC tetap terhubung.
+      // Loop jaga hanya memeriksa kegagalan total recovery / fiber start mati.
+      while (!shouldRestartPublish({ online: true, recoveryFailed, startFiberEnded })) {
+        await waitForHostSignal(bridge, hostId, PUBLISH_WATCH_POLL_MS);
+      }
+      logger.warn("Signal publish restarting (recovery failed or start fiber ended).");
     } else {
       logger.warn(`Signal did not become ready (${outcome}). Reconnecting.`);
     }
+    // Restart publish hanya dari titik ini (belum ready / recovery gagal total /
+    // fiber start mati) — paritas desktop publishLocalServer fase error.
     await Effect.runPromise(gateway.stop().pipe(Effect.ignore));
     await new Promise((resolve) => setTimeout(resolve, RECONNECT_DELAY_MS));
   }
