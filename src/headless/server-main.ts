@@ -32,6 +32,8 @@ import { HermesInstaller } from "../main/hermes-installer";
 import { isManagedToolRuntime } from "@openbot/contracts/agent-providers";
 import { buildHeadlessProviderAdmin, headlessProviderServiceOptions } from "./headless-provider-admin";
 import { buildHeadlessAppsServices } from "./headless-apps-services";
+import { buildHeadlessEventsServices } from "./headless-events-services";
+import { AgentApiKeys } from "../backend/agent-api-keys";
 import { buildHeadlessMcpServices } from "./headless-mcp-services";
 import { mcpSignInSharedWithOthers } from "../main/team-api/mcp-member-access";
 import { toProviderRuntimeFailure } from "../main/provider-runtime-effects";
@@ -122,6 +124,7 @@ interface Stack {
   providerRuntimes: ProviderRuntimeManager;
   apps: import("./headless-apps-services").HeadlessAppsServices;
   mcp: import("./headless-mcp-services").HeadlessMcpServices;
+  events: import("./headless-events-services").HeadlessEventsServices;
 }
 
 async function fetchCustomModels(baseUrl: string, apiKey: string | null): Promise<{ id: string; name: string }[]> {
@@ -215,6 +218,11 @@ async function buildStack(): Promise<Stack> {
   });
   await Effect.runPromise(vault.load());
 
+  const agentApiKeys = new AgentApiKeys(join(dir, "agent-api-keys"), vault.items);
+  await Effect.runPromise(agentApiKeys.registerSaved());
+  await Effect.runPromise(agentApiKeys.syncVault().pipe(Effect.ignore));
+  vault.onChanged(() => void Effect.runPromise(agentApiKeys.syncVault().pipe(Effect.ignore)));
+
   const credentials = {
     apiKey: (provider: string) => providerCredentials.get(provider as never),
     customProviders: () => customProviders.configs(),
@@ -286,6 +294,7 @@ async function buildStack(): Promise<Stack> {
     credentials: credentials as never,
     passwordVault: vault.logins,
     vaultItems: vault.items,
+    agentApiKeys,
     approvalAutomation,
     contextCompactionSize: (provider) => headlessContextCompactionSize?.(provider) ?? null,
     offProviders: providerServiceOptions.offProviders,
@@ -378,6 +387,17 @@ async function buildStack(): Promise<Stack> {
   // Workflow (opsi B): aktifkan kapabilitas workflow.
   const workflows = await buildHeadlessWorkflows({ agents, mailbox, database });
 
+  const eventsServices = await buildHeadlessEventsServices({
+    services: agents,
+    centralAuth,
+    teamStore,
+    cipher,
+    signalIngress: appsServices.signalIngress,
+    workflows,
+    agentApiKeys,
+    dataDir: dir,
+  });
+
   // Live view browser (F-027): tanpa browserView, route viewSessions selalu
   // 404 browserViewUnavailable dan panel browser APK tidak bisa dibuka.
   // Gateway yang sama seperti desktop; host headless kini menyediakan
@@ -419,11 +439,12 @@ async function buildStack(): Promise<Stack> {
     mcpAccess: mcpServices.mcpAccess as never,
     mcpSignIns: mcpServices.mcpSignIns as never,
     workflows: workflows as never,
+    events: eventsServices.events as never,
     admin: adminServices.admin as never,
     appVersion: VERSION,
   });
   const localApiPort = await Effect.runPromise(api.start());
-  return { centralAuth, teamStore, api, localApiPort, identity, browser, browserView, workflows, providerRuntimes, apps: appsServices, mcp: mcpServices };
+  return { centralAuth, teamStore, api, localApiPort, identity, browser, browserView, workflows, providerRuntimes, apps: appsServices, mcp: mcpServices, events: eventsServices };
 }
 
 async function ensureRegistered(stack: Stack): Promise<void> {
@@ -559,6 +580,7 @@ async function main(): Promise<void> {
     tasks.push(Effect.runPromise(stack.providerRuntimes.stop()));
     tasks.push(stack.apps.stop());
     tasks.push(stack.mcp.close());
+    tasks.push(stack.events.stop());
     void Promise.allSettled(tasks).finally(() => process.exit(0));
   };
   process.once("SIGTERM", shutdown);

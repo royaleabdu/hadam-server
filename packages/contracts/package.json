@@ -435,7 +435,8 @@
     "./team-protocol/inline-file-bodies-v1": "./src/team-protocol/inline-file-bodies-v1.ts",
     "./team-protocol/agent-turn-retry-v1": "./src/team-protocol/agent-turn-retry-v1.ts",
     "./ipc-turn-retry": "./src/ipc-turn-retry.ts",
-    "./team-protocol/agent-thread-naming-v1": "./src/team-protocol/agent-thread-naming-v1.ts"
+    "./team-protocol/agent-thread-naming-v1": "./src/team-protocol/agent-thread-naming-v1.ts",
+    "./team-protocol/webhook-domain-v1": "./src/team-protocol/webhook-domain-v1.ts"
   },
   "scripts": {
     "typecheck": "bun ../../scripts/type-checker.ts --noEmit -p tsconfig.json"

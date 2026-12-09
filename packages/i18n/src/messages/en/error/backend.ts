@@ -11,6 +11,11 @@ export const messages = defineMessages("error.backend", {
     "Paste the complete signing secret from the sender. It has 16 to 1024 characters and no spaces.",
   "error.backend.webhookRouteUnavailable":
     "The public webhook route is not ready. Check the host connection and try again.",
+  "error.backend.webhookDomainInvalid": "Enter a domain name, for example hooks.example.com.",
+  "error.backend.webhookDomainUnreachable":
+    "OpenBot could not reach https://{domain}. Check the DNS record and the TLS certificate, then try again.",
+  "error.backend.webhookDomainNotForwarded":
+    "{domain} does not send webhook requests unchanged to hooks.openbot.run. Check the proxy, then try again.",
   "error.backend.webhookTestUnavailable":
     "The host cannot take the test event now. Make sure it is signed in, then try again.",
   "error.backend.webhookTestFailed": "The test event did not reach the routine. Try again.",
