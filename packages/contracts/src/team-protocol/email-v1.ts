@@ -49,6 +49,8 @@ export const EMAIL_SYNC_CAPABILITY = "email-sync-v1";
 
 export const EMAIL_TEMPLATES_CAPABILITY = "email-templates-v1";
 
+export const EMAIL_MULTI_ACCOUNT_CAPABILITY = "email-multi-account-v1";
+
 export const EMAIL_ROUTES = {
   settings: "/v1/email/settings",
   setSettings: "/v1/email/set-settings",

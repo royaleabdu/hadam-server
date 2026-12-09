@@ -549,6 +549,12 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     return input;
   });
 
+  const defaultAccountId = (): string | null => {
+    const entries = accounts.list();
+    const preferred = preferences.get().defaultAccountId;
+    return entries.some((entry) => entry.account.id === preferred) ? preferred : (entries[0]?.account.id ?? null);
+  };
+
   const overview = Effect.fn("EmailService.overview")(function* () {
     yield* load;
     const entries = accounts.list();
@@ -556,6 +562,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     const prefs = preferences.get();
     return {
       accounts: entries.map((entry) => view(entry.account)),
+      defaultAccountId: defaultAccountId(),
       folders: folders.flat().map((folder) => ({ ...folder, icon: folderIcon(prefs.icons, folder) })),
       tags: prefs.tags,
       rules: prefs.rules,
@@ -570,7 +577,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     const existing = accounts.list().map((entry) => entry.account);
     if (existing.some((account) => account.address.toLowerCase() === address.toLowerCase()))
       return { ok: false, error: "duplicate" } satisfies EmailAccountResult;
-    if (existing.length >= EMAIL_LIMITS.accounts) return { ok: false, error: "duplicate" } satisfies EmailAccountResult;
+    if (existing.length >= EMAIL_LIMITS.accounts) return { ok: false, error: "limit" } satisfies EmailAccountResult;
     registerSecretValue(input.password, { allowShort: true });
     const candidate: StoredEmailAccount = {
       id: randomUUID(),
@@ -593,7 +600,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       input.password,
       EMAIL_LIMITS.accounts,
     );
-    if (!entry) return { ok: false, error: "duplicate" } satisfies EmailAccountResult;
+    if (typeof entry === "string") return { ok: false, error: entry } satisfies EmailAccountResult;
     states.set(entry.account.id, null);
     yield* restartWatcher();
     yield* detectAliasesLater([entry.account.id]);
@@ -663,6 +670,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     yield* forget(ref.accountId);
     yield* preferences.update((current) => ({
       ...current,
+      defaultAccountId: current.defaultAccountId === ref.accountId ? null : current.defaultAccountId,
       rules: current.rules.filter((rule) => rule.accountId !== ref.accountId),
       icons: current.icons.filter((entry) => entry.accountId !== ref.accountId),
       order: { ...current.order, folders: current.order.folders.filter((entry) => entry.accountId !== ref.accountId) },
@@ -1183,6 +1191,14 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
         return yield* changePreferences((current) => deleteTag(current, change.tagId));
       case "rule-set":
         return yield* ruleChange(change.accountId, change.address, change.folderPath);
+      case "default-account":
+        if (change.accountId !== null && !accounts.get(change.accountId))
+          return { ok: false, error: "missing" } satisfies EmailApplyResult;
+        return yield* changePreferences((current) => ({
+          ok: true,
+          preferences: { ...current, defaultAccountId: change.accountId },
+          id: change.accountId,
+        }));
     }
   });
 
@@ -1388,6 +1404,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     settings,
     setSettings,
     overview: gated(overview),
+    defaultAccountId,
     detect: gated((input: EmailDetectInput) => detectEmailSettings(input)),
     addAccount: gated(addAccount),
     updateAccount: gated(updateAccount),

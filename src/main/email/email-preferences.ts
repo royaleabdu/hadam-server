@@ -8,10 +8,15 @@ import type { EmailError } from "./email-operations";
 
 export interface EmailPreferences {
   enabled: boolean;
+  defaultAccountId: string | null;
   tags: EmailTag[];
   rules: EmailRule[];
   icons: EmailFolderIcon[];
   order: EmailOrder;
+}
+
+function isIdentifier(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= 128;
 }
 
 function decodeOrder(value: unknown, known: readonly EmailTag[]): EmailOrder {
@@ -31,7 +36,14 @@ function decodePreferences(parsed: unknown): EmailPreferences | null {
   const icons = Array.isArray(parsed.icons)
     ? parsed.icons.filter(isEmailFolderIcon).slice(0, EMAIL_LIMITS.folders * EMAIL_LIMITS.accounts)
     : [];
-  return { enabled: parsed.enabled === true, tags, rules, icons, order: decodeOrder(parsed.order, tags) };
+  return {
+    enabled: parsed.enabled === true,
+    defaultAccountId: isIdentifier(parsed.defaultAccountId) ? parsed.defaultAccountId : null,
+    tags,
+    rules,
+    icons,
+    order: decodeOrder(parsed.order, tags),
+  };
 }
 
 export class EmailPreferenceStore {
@@ -40,7 +52,7 @@ export class EmailPreferenceStore {
   constructor(path: string) {
     this.#store = new PreferenceStore({
       path,
-      defaultValue: { enabled: false, tags: [], rules: [], icons: [], order: { tags: [], folders: [] } },
+      defaultValue: { enabled: false, defaultAccountId: null, tags: [], rules: [], icons: [], order: { tags: [], folders: [] } },
       decode: decodePreferences,
     });
   }
@@ -53,6 +65,7 @@ export class EmailPreferenceStore {
     const value = this.#store.get();
     return {
       enabled: value.enabled,
+      defaultAccountId: value.defaultAccountId,
       tags: [...value.tags],
       rules: [...value.rules],
       icons: [...value.icons],

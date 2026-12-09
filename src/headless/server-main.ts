@@ -20,6 +20,7 @@ import { createHeadlessCentralAuthManager } from "./account-access";
 import { createControlServer, type ControlServer } from "./control-server";
 import { createHostStub } from "./host-stub";
 import { createHeadlessSecretStorage, SECRET_STORAGE_KEY_FILE } from "./secret-storage";
+import { createEmailService } from "../main/email/email-service";
 import { isHostSignalEvent, shouldRestartPublish, startFiberRestart, waitForHostSignal, type SignalOutcome } from "./signal-watch";
 import { CustomProviderStore } from "../main/custom-provider-store";
 import { ProviderCredentialStore } from "../main/provider-credential-store";
@@ -125,6 +126,7 @@ interface Stack {
   apps: import("./headless-apps-services").HeadlessAppsServices;
   mcp: import("./headless-mcp-services").HeadlessMcpServices;
   events: import("./headless-events-services").HeadlessEventsServices;
+  email: ReturnType<typeof createEmailService>;
 }
 
 async function fetchCustomModels(baseUrl: string, apiKey: string | null): Promise<{ id: string; name: string }[]> {
@@ -317,6 +319,31 @@ async function buildStack(): Promise<Stack> {
     ...(process.env.HADAM_DEFAULT_MODEL ? { preferredModel: process.env.HADAM_DEFAULT_MODEL as never } : {}),
   });
   await Effect.runPromise(agents.initialize());
+
+  // 0.87 Fase 3 slice 4: email headless. Tanpa ini seluruh kapabilitas email-*
+  // mati di headless (email tidak pernah diteruskan ke TeamApiServer).
+  // Pola sama persis desktop (application-services.ts:2783): cipher headless F-026,
+  // notifyEmail* dari AgentService, generateText dari generateWorkflowText,
+  // drafts dari MailboxStore; start() meniru desktop, dispose saat shutdown.
+  const email = createEmailService({
+    directory: dir,
+    cipher,
+    onChanged: () => agents.notifyEmailChanged(),
+    onTemplatesChanged: () => agents.notifyEmailTemplatesChanged(),
+    onSyncChanged: (accounts) => agents.notifyEmailSyncChanged(accounts),
+    generateText: (request) =>
+      agents.generateWorkflowText({ ...request, effort: null, images: [], light: true }).pipe(
+        Effect.mapError((failure) => ({
+          message: failure.cause instanceof Error ? failure.cause.message : sourceText("error.workflow.modelFailed"),
+        })),
+      ),
+    drafts: {
+      read: (id) => mailbox.draftFile(id),
+      discard: (ids) => Effect.forEach(ids, (id) => Effect.ignore(mailbox.discardDraft(id)), { discard: true }),
+    },
+  });
+  email.start();
+
   // Hermes: tanpa setProvider dari status service, HermesInstaller.status() selalu
   // undefined dan tombol Download tidak pernah muncul di APK. Desktop memanggilnya
   // dari event status (application-services.ts:2907) — tiru persis di sini.
@@ -453,11 +480,14 @@ async function buildStack(): Promise<Stack> {
     mcpSignIns: mcpServices.mcpSignIns as never,
     workflows: workflows as never,
     events: eventsServices.events as never,
+    // 0.87 Fase 3 slice 4: tanpa ini kapabilitas email-v1/email-multi-account-v1
+    // mati dan halaman Email APK membalas serverTooOld.
+    email: email as never,
     admin: adminServices.admin as never,
     appVersion: VERSION,
   });
   const localApiPort = await Effect.runPromise(api.start());
-  return { centralAuth, teamStore, api, localApiPort, identity, browser, browserView, workflows, providerRuntimes, apps: appsServices, mcp: mcpServices, events: eventsServices };
+  return { centralAuth, teamStore, api, localApiPort, identity, browser, browserView, workflows, providerRuntimes, apps: appsServices, mcp: mcpServices, events: eventsServices, email };
 }
 
 async function ensureRegistered(stack: Stack): Promise<void> {
@@ -594,6 +624,7 @@ async function main(): Promise<void> {
     tasks.push(stack.apps.stop());
     tasks.push(stack.mcp.close());
     tasks.push(stack.events.stop());
+    tasks.push(stack.email.dispose());
     void Promise.allSettled(tasks).finally(() => process.exit(0));
   };
   process.once("SIGTERM", shutdown);
