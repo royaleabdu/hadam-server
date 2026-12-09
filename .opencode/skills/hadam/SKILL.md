@@ -9,7 +9,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - **Slug:** hadam
 - **Dibuat:** 2026-12-04
 - **Terakhir diperbarui:** 2026-12-09
-- **last_scanned_commit:** 137d60c
+- **last_scanned_commit:** 5065039
 - **last_scanned_at:** 2026-12-09
 - **Pengelola:** faham-project
 
