@@ -403,9 +403,13 @@ export function requestedBackupModels(
   accounts: ProviderAccountRows,
   own: AgentModelChoice,
   statuses: readonly ProviderStatusRow[],
+  saved: AgentBackupModels | null | undefined,
 ): AgentBackupModels | null {
   if (request === null) return null;
   const order: AgentBackupModelChoice[] = [];
+  const add = (choice: AgentBackupModelChoice) => {
+    if (![own, ...order].some((other) => sameAgentModelChoice(other, choice))) order.push(choice);
+  };
   for (const { provider, model, providerAccountId, reasoningEffort } of request.order) {
     const rows = accounts(provider);
     const accountId = listedAccountId(provider, providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID, rows);
@@ -415,18 +419,25 @@ export function requestedBackupModels(
       );
     }
     const account = accountId === DEFAULT_PROVIDER_ACCOUNT_ID ? {} : { providerAccountId: accountId };
-    const listed = requestedToolModel(
-      { provider, model, reasoningEffort },
-      modelsOf({ provider, ...account }),
-      statuses,
+    const unchanged = saved?.order.find(
+      (choice) =>
+        sameAgentModelChoice(choice, { provider, model, ...account }) && choice.reasoningEffort === reasoningEffort,
     );
+    let listed: AgentModelOption | null;
+    try {
+      listed = requestedToolModel({ provider, model, reasoningEffort }, modelsOf({ provider, ...account }), statuses);
+    } catch (error) {
+      if (!unchanged || !(error instanceof AgentSettingsRefused)) throw error;
+      add(unchanged);
+      continue;
+    }
     const choice: AgentBackupModelChoice = {
       provider,
       model: listed?.id ?? model,
       ...account,
       ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
     };
-    if (![own, ...order].some((other) => sameAgentModelChoice(other, choice))) order.push(choice);
+    add(choice);
   }
   return request.automatic || order.length > 0 ? { automatic: request.automatic, order } : null;
 }
