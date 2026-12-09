@@ -240,3 +240,10 @@ gates:
 - Perbaikan: `BrowserViewGateway` yang sama seperti desktop dibangun di `server-main.ts` (authenticate via `teamStore.authenticate`) dan diteruskan sebagai `browserView` bila browser nyata aktif; `TeamApiServer.stop()` sudah memanggil `browserView.stop()`. Host headless kini menyediakan 4 operasi view yang sebelumnya stub null/effect-void: `startView` (polling screenshot JPEG `BrowserScreencastFrame{sequence,width,height,image}`, ~150ms, hormati frameSize), `dispatchViewInput` (pointer/key/paste/cut via Playwright), `copyViewSelection` (selection text dibatasi max), `answerViewDialog` (dialog handler F-025).
 - Bukti lokal: `HEADLESS_BROWSER_VIEW_OK` (10 asersi: createSession+streamPath, handlesUpgrade cocok/negatif, frame nyata ≥2 len>1000, klik view mengubah title, copy selection, answerDialog tanpa dialog gagal, closeMemberSession, gateway stop) + regresi login/tools/mask hijau; typecheck file disentuh bersih.
 - Sisa: rebuild NAS + uji visual (panel browser di APK/desktop terbuka dan menampilkan halaman; klik di panel menggerakkan tab).
+
+## Browser headless F-028: frame live view sequence mulai 1 — 2026-12-09
+- Status: tervalidasi lokal (NAS pending rebuild)
+- Keluhan lanjutan user setelah F-027 terpasang: desktop "Invalid browser view frame", APK "the live view of this page failed". Akar: `startView` headless saya mulai `sequence = 0`; validator klien `decodeBrowserViewFrame` (browser-view-v1.ts:319) menolak `sequence < 1` → klien desktop menutup socket 1000 "Invalid browser view frame" pada frame pertama, APK menampilkan kegagalan live view. Gateway meng-encode ulang frame (`encodeBrowserViewFrame`, magic OBV1 + header), jadi satu-satunya yang salah adalah sequence 0 dari host.
+- Perbaikan: sequence mulai 1 di `startView`. E2E diperkuat: setiap frame host kini diuji round-trip `encodeBrowserViewFrame`→`decodeBrowserViewFrame` (validator yang sama dengan klien) — `START_VIEW_FRAMES_VALID` seq0=1.
+- Bukti lokal: `HEADLESS_BROWSER_VIEW_OK` hijau penuh; typecheck file disentuh bersih.
+- Sisa: rebuild NAS + uji visual panel browser (desktop dan APK).
