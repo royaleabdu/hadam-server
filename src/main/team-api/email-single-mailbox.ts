@@ -13,6 +13,7 @@ export function singleMailboxOverview(overview: EmailOverview): EmailOverview {
     accounts: overview.accounts.filter((account) => account.id === defaultAccountId),
     folders: overview.folders.filter(kept),
     rules: overview.rules.filter(kept),
+    ...(overview.domainRules ? { domainRules: overview.domainRules.filter(kept) } : {}),
     ...(overview.order ? { order: { ...overview.order, folders: overview.order.folders.filter(kept) } } : {}),
     ...(overview.sync ? { sync: overview.sync.filter(kept) } : {}),
   };
