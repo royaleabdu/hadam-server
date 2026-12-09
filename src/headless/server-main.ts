@@ -371,6 +371,19 @@ async function buildStack(): Promise<Stack> {
   // headless dan APK tidak bisa list/save/test MCP server (ratusan plugin katalog
   // tidak bisa dipasang dari APK). Sign-in relay tetap slice terpisah.
   const mcpServices = await buildHeadlessMcpServices({ services: agents, browser: browserDep, dataDir: dir });
+  // 0.87 Fase 3 slice 3: AgentHostSettings butuh McpAccessControl (meniru desktop:
+  // createAgentHostSettings dipanggil sesudah mcpAccess dibangun) — admin builder
+  // dipanggil ulang dengan mcpAccess agar agentHost terpasang. Tanpa ini kapabilitas
+  // agent-host-settings-v1/agent-memory-source-v1 mati di headless.
+  const adminWithHost = await buildHeadlessAdminServices({
+    centralAuth,
+    agents,
+    dataDir: dir,
+    storageSources: { database, mailbox, channels: agents.channels },
+    providers: providerAdmin.providers,
+    mcpAccess: mcpServices.mcpAccess,
+  });
+  Object.assign(adminServices.admin, adminWithHost.admin.agentHost ? { agentHost: adminWithHost.admin.agentHost } : {});
   headlessMcpAccess = (mcpServerId, agentId) => mcpServices.allowsAgent(mcpServerId, agentId);
   headlessMcpServerOwners = {
     added: (mcpServerId, personId) =>

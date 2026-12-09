@@ -438,7 +438,9 @@
     "./team-protocol/agent-thread-naming-v1": "./src/team-protocol/agent-thread-naming-v1.ts",
     "./team-protocol/webhook-domain-v1": "./src/team-protocol/webhook-domain-v1.ts",
     "./team-protocol/server-recap-v1": "./src/team-protocol/server-recap-v1.ts",
-    "./ipc-server-recap": "./src/ipc-server-recap.ts"
+    "./ipc-server-recap": "./src/ipc-server-recap.ts",
+    "./ipc-agent-memory-source": "./src/ipc-agent-memory-source.ts",
+    "./team-protocol/agent-memory-source-v1": "./src/team-protocol/agent-memory-source-v1.ts"
   },
   "scripts": {
     "typecheck": "bun ../../scripts/type-checker.ts --noEmit -p tsconfig.json"

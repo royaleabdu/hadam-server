@@ -232,4 +232,5 @@ export const messages = defineMessages("error.agent", {
   "error.agent.screenCaptureFailed": "The screen capture failed. Try again.",
   "error.agent.terminalNoAgent": "The folder of this agent is not on this computer.",
   "error.agent.terminalFailed": "The terminal could not start.",
+  "error.agent.memorySourceAccount": "Sign in to the memory app for this agent first.",
 });

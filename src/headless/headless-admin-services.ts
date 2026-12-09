@@ -46,6 +46,10 @@ import type { HeadlessProviderAdmin } from "./headless-provider-admin";
 import type { HeadlessAppsServices } from "./headless-apps-services";
 import { SERVER_TIMEZONE_PREFERENCE_FILE, ServerTimezonePreferenceStore } from "../main/server-timezone-preference-store";
 import { localTimezone } from "../backend/agent/routine-tools";
+import { createAgentHostSettings } from "../main/agent-host-settings";
+import { BusyMessageModePreferenceStore } from "../main/busy-message-mode-preference-store";
+import { createAgentDefaultsPreferenceStore } from "../main/agent-defaults-preference-store";
+import type { McpAccessControl } from "../main/mcp-access-store";
 
 export interface HeadlessAdminServices {
   skills: SkillMarketplaceService;
@@ -80,6 +84,11 @@ export interface HeadlessAdminServices {
     agentLimit: HostAgentLimitSetting;
     contextCompactionSizes: ContextCompactionSizesControl;
     timezone: ServerTimezonePreferenceStore;
+    /**
+     * 0.87 Fase 3 slice 3: AgentHostSettings headless (gate agent-host-settings-v1 +
+     * agent-memory-source-v1). Dibangun setelah MCP services karena butuh McpAccessControl.
+     */
+    agentHost?: ReturnType<typeof createAgentHostSettings>;
   };
 }
 
@@ -113,6 +122,12 @@ export async function buildHeadlessAdminServices(options: {
    * tanpa Apps tetap jalan.
    */
   apps?: HeadlessAppsServices;
+  /**
+   * 0.87 Fase 3 slice 3: McpAccessControl dari buildHeadlessMcpServices.
+   * Tanpa ini agent-host-settings-v1/agent-memory-source-v1 mati di headless.
+   * Opsional agar e2e lama tetap jalan; server-main memasangnya setelah MCP services.
+   */
+  mcpAccess?: Pick<McpAccessControl, "get" | "set" | "revision">;
 }): Promise<HeadlessAdminServices> {
   const { centralAuth, agents, dataDir } = options;
   const listAgents = (): ReturnType<AgentService["listAgents"]> => agents.listAgents();
@@ -229,6 +244,25 @@ export async function buildHeadlessAdminServices(options: {
   );
   await Effect.runPromise(timezone.load());
 
+  // 0.87 Fase 3 slice 3: AgentHostSettings nyata headless (gerbang agent-host-settings-v1,
+  // agent-builtin-memory-v1, agent-memory-source-v1, agent-task-limit-v1, fast-mode,
+  // speed, backup-models). Store mengikuti nama file desktop. Hanya bila mcpAccess
+  // diberikan (server-main membangunnya setelah MCP services; e2e lama tetap jalan).
+  const agentHost = options.mcpAccess
+    ? await (async () => {
+        const busyMessageMode = new BusyMessageModePreferenceStore(join(dataDir, "openbot-busy-message-mode-v1.json"));
+        await Effect.runPromise(busyMessageMode.load());
+        const agentDefaults = createAgentDefaultsPreferenceStore(join(dataDir, "openbot-agent-defaults-v1.json"));
+        await Effect.runPromise(agentDefaults.load());
+        return createAgentHostSettings({
+          agents,
+          busyMessageMode,
+          agentDefaults,
+          mcpAccess: options.mcpAccess!,
+        });
+      })()
+    : undefined;
+
   return {
     skills,
     localSkillTools: localSkillTools(skills),
@@ -255,6 +289,7 @@ export async function buildHeadlessAdminServices(options: {
       agentLimit,
       contextCompactionSizes,
       timezone,
+      ...(agentHost ? { agentHost } : {}),
       ...(options.providers ? { providers: options.providers } : {}),
     },
   };
