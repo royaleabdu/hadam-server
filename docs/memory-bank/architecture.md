@@ -70,6 +70,9 @@
 | `src/backend/messaging/whatsapp-agent/whatsapp-agent-api.ts` | klien HTTP WhatsApp Agent Platform upstream (`/agent/v1/updates|messages|statuses|media`, batas `WHATSAPP_AGENT_LIMITS`) |
 | `src/backend/migrations/0076-messaging-group-every-message.ts` | migrasi 76 upstream: kolom `every_message` di `projection_messaging_allowed_senders` (append-only; history 74/75/76 ditambah) |
 | `scripts/headless-087-whatsapp-agent-e2e.ts` | regresi WhatsApp agent: caps V10, parse token, connect tolak/simpan, delivery ke agen, post ke platform palsu, route gate, disconnect |
+| `src/headless/headless-sign-in-relay.ts` | sign-in relay headless (Fase 4 slice 1): `buildHeadlessMcpOAuth` (store/proxy/redirect+McpOAuth, sebelum AgentService) + `buildHeadlessSignInRelay` (ProviderHostSignIns/ProviderAccountsHost/SignInRelayHost dari instance mcpSignIns yang sama) |
+| `src/headless/headless-browser-host.ts` | + tab privat: `openPrivate` (BrowserContext terisolasi per tab), `privateTab`, `isPrivate` jujur untuk host sign-in lokal/relay |
+| `scripts/headless-f4-sign-in-relay-e2e.ts` | regresi sign-in relay: caps V10 (delta-expanded), MCP/provider/account relay + atHost, printed-link 404, route gate 400 (absent-delta), accounts/host-sign-in shapes, unauth 401 |
 | `scripts/headless-ice-restart-e2e.ts` | regresi ICE headless: re-offer dari API + sinyal `ice-restart`, data mengalir sesudahnya, ICE servers refresh saat `ready` |
 | `scripts/headless-vercel-provider-e2e.ts` | regresi provider Vercel: deskriptor `vercel` + driver Pi + extension gateway (Bearer, tanpa kunci asli) |
 | `scripts/headless-mcp-e2e.ts` | regresi MCP headless: cap `mcp-servers-v1`, list GET 200, save 200 (server baru `id: ""`), list menampilkan server baru; wiring dari builder produksi |

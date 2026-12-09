@@ -1,6 +1,6 @@
 # Progress
 
-> Catatan eksekusi. Diperbarui sampai 2026-12-09 (F-044, sesi 27). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
+> Catatan eksekusi. Diperbarui sampai 2026-12-09 (F-045, sesi 28). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
 
 ## Penyiapan dokumen — 2026-12-04
 - Status: tervalidasi (recon + arsitektur + PRD + design + tech stack + plan)
@@ -312,3 +312,11 @@ gates:
 - Bukti lokal: `HEADLESS_087_WHATSAPP_AGENT_OK` (20 asersi — caps, parse token, rules, kolom 76, connect ditolak token salah/agen hilang tanpa simpan, connected + offset, backlog dilewati, delivery ke agen, post ke platform palsu, route gate/shape, disconnect hapus kunci) + `SCHEMA76_OK` (v76 idempotent, history cocok); regresi batch1 (delta=108), signature-domain, multi-account, recap, memory-source, workflow hijau; typecheck contracts/i18n bersih.
 - Scope dijaga: pesan Bisnis template/interactive (`a3aaea666`) tidak ikut; renderer/preload/mock/UI tidak ikut; refactor `openbot-database-schema.ts` upstream tidak di-port.
 - Sisa: rebuild NAS + re-pair APK lalu uji visual (API key WhatsApp Settings > Agents ke agen; pengaturan setiap-pesan grup legacy). Fase 3 selesai kecuali Google Workspace (**defer**, butuh `SignInRelayHost`).
+
+## Fase 4 slice 1 (SignInRelayHost headless) — 2026-12-09
+- Status: tervalidasi lokal (NAS pending rebuild + re-pair)
+- Slice (`a4183f7`): wiring headless penuh meniru desktop — `buildHeadlessMcpOAuth` (store+proxy settings+redirect loopback 28417, fallback deep link) sebelum `AgentService` → `credentials.mcpOAuth/mcpOAuthProxySettings`; `buildHeadlessSignInRelay` memakai instance `mcpSignIns` yang sama (`ProviderHostSignIns`+`ProviderAccountsHost`+`SignInRelayHost`), diteruskan sebagai `signInRelay`/`providerHostSignIns`/`providerAccounts`; `atHost` = sesi owner tersimpan.
+- Browser headless: permukaan tab privat nyata (`openPrivate` = BrowserContext Playwright terisolasi per panggilan, `privateTab` tab terakhir sekonteks, `isPrivate` jujur) — sebelumnya stub `false`/proxy generik.
+- Bukti lokal: `HEADLESS_F4_SIGN_IN_RELAY_OK` (17 asersi — caps V10 via expand delta, MCP relay page/callback, mismatch 400, provider/account `atHost=true`, printed-link 404 tak tercetak, route gate 400 via absent-delta, accounts list, host sign-in status, unauth 401); regresi batch1 (delta=108)/whatsapp/signature/multi/recap/memory/workflow/providers hijau; typecheck contracts/i18n bersih.
+- Scope dijaga: Google Workspace broker (`cd9e8a60a`) tidak ikut — butuh `GoogleTokenBroker` + remote API broker; relay membuka jalurnya saja. Tidak ada cap/route baru.
+- Sisa: rebuild NAS + re-pair APK lalu uji visual (sign-in MCP/provider dari APK selesai di browser NAS). Berikutnya hanya bila diminta: slice Google Workspace broker atau antrean audit lama.
