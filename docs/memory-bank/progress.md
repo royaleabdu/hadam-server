@@ -1,6 +1,6 @@
 # Progress
 
-> Catatan eksekusi. Diperbarui sampai 2026-12-09 (F-046, sesi 30). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
+> Catatan eksekusi. Diperbarui sampai 2026-12-09 (F-046, sesi 31). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
 
 ## Penyiapan dokumen — 2026-12-04
 - Status: tervalidasi (recon + arsitektur + PRD + design + tech stack + plan)
@@ -328,8 +328,12 @@ gates:
 - Sisa: hanya bukti visual layanan asli via APK. Berikutnya hanya bila diminta: Google Workspace broker atau antrean audit lama.
 
 ## Fase 4 slice 2 (Google Workspace broker headless) — 2026-12-09 (sesi 30)
-- Status: tervalidasi lokal (NAS pending rebuild + re-pair); F-046
+- Status: tervalidasi lokal + NAS (container e2e hijau, sesi 31); uji visual APK/akun Google asli masih pending; F-046
 - Slice (`128f081`, upstream `cd9e8a60a`): kontrak `signal-protocol/google-oauth` + subpath; `google-mcp-sign-in` (6 scopes; Drive hanya `drive.readonly`+`drive.file`); `gmail-drafts` + tool `send_gmail_draft` dengan kartu konfirmasi (hanya owner/admin privileged yang bisa Send — member ditolak, auto-approve tidak menekan); `AttentionRegistry` permukaan `confirmed` generik; `McpOAuth.googleSignIn` (injeksi virtual clientId+scopes, broker fetch untuk token Google, app Google tanpa secret disembunyikan/tak bisa dihapus); `McpGateway.accountTokens`; katalog 6 app Google di `resources/plugin-catalog` (catalog.json lokal hanya 6 entri itu; katalog penuh tetap dari API remote); headless `googleSignIn` dari `centralAuth`+`teamStore` sebelum `AgentService`.
 - Scope dijaga: remote broker `remote/api/src/google-oauth.ts` **tidak** di-port (server Signal openbot.run dengan client secret Google — Hadam hanya client). Renderer/preload/mock/content auth-api/mobile changelog tidak ikut. Tidak ada cap/route/migrasi baru.
 - Bukti lokal: `HEADLESS_GOOGLE_WORKSPACE_OK` (18 asersi — routing broker, injeksi virtual + guard, factory + URL Signal + Bearer, needs-account, draft read HTML+attachment, kartu, send OK, draft berubah ditolak) + regresi relay/mcp/batch1(delta=108)/whatsapp/signature/multi/recap/memory/workflow/vercel hijau; typecheck contracts+i18n bersih.
-- Sisa: rebuild NAS + re-pair APK lalu uji visual nyata (pasang Gmail dari Apps, sign-in Google di browser NAS, agen buat draft lalu tekan Send). Berikutnya hanya bila diminta: antrean audit lama (H-02, H-03/L-05, M-03, M-08, M-09, M-11, L-02, L-06).
+- Sisa: uji visual nyata via APK/akun Google asli (pasang Gmail dari Apps, sign-in Google di browser NAS, agen buat draft lalu tekan Send). Container NAS hijau pada sesi 31. Berikutnya hanya bila diminta: antrean audit lama (H-02, H-03/L-05, M-03, M-08, M-09, M-11, L-02, L-06).
+
+## Verifikasi NAS Fase 4 slice 2 — 2026-12-09 (sesi 31)
+- Log container: `HEADLESS_GOOGLE_WORKSPACE_OK` (18 asersi cocok persis lokal; routing broker, injeksi, factory, draft read/send, kartu, draft berubah ditolak).
+- Sisa: hanya bukti visual layanan Google asli via APK. Berikutnya hanya bila diminta: antrean audit lama.

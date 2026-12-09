@@ -9,7 +9,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - **Slug:** hadam
 - **Dibuat:** 2026-12-04
 - **Terakhir diperbarui:** 2026-12-09
-- **last_scanned_commit:** 128f081
+- **last_scanned_commit:** 2ad506f
 - **last_scanned_at:** 2026-12-09
 - **Pengelola:** faham-project
 
@@ -39,7 +39,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | `docs/audit-triage-2026-12-07.md` | audit triage | ada | 2026-12-07 | triase audit sesi ses_db08e2343 terhadap HEAD 94e6e3c; antrean fix aman (M-01/M-02/M-05/M-10/M-12/M-14 sebagian SELESAI â€” lihat sesi 6) |
 | `docs/tech-stack.md` | tech stack | ada | 2026-12-04 | |
 | `docs/implementation-plan.md` | plan (arsip historis) | selesai (Langkah 1–8 dieksekusi) | 2026-12-09 | BUKAN antrean kerja aktif; pekerjaan aktif dicatat di progress.md per slice |
-| `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-09 | log eksekusi s/d F-046 (sesi 30) |
+| `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-09 | log eksekusi s/d F-046 (sesi 31) |
 | `docs/memory-bank/architecture.md` | memory-bank | ada | 2026-12-09 | peta file aktual |
 | `replica/recon.md` | recon | ada | 2026-12-04 | |
 | `replica/architecture.md` | architecture | ada | 2026-12-04 | |
@@ -154,6 +154,11 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - Bukti lokal: `HEADLESS_GOOGLE_WORKSPACE_OK` (18 asersi — routing broker code/refresh + passthrough client lain/GET, injeksi virtual + guard app Google, factory invalid client mati/client default, URL Signal + Bearer tiket, needs-account error, draft read HTML+attachment, kartu actions, send OK, draft berubah ditolak) + regresi relay (`HEADLESS_F4_SIGN_IN_RELAY_OK`), mcp, batch1 (delta=108), whatsapp-agent, signature-domain, multi-account, recap, memory-source, workflow-channels, vercel; typecheck contracts+i18n bersih; tsc terfilter file slice bersih (noise electron/server-main lama tetap).
 - Jebakan: injeksi Google **virtual** (storage memang ter-wrap, tapi record tersimpan tidak diubah — injeksi dibaca saat `read`); guard `isGoogleSignInApp` tanpa syarat broker aktif (app Google tanpa secret selalu disembunyikan — asersi e2e harus mencerminkan itu); patch upstream `cd9e8a60a` apply bersih untuk 9 file, 3 file bentrok drift (`agent-service`, `attention-registry`, `openbot-tool-router`) di-port manual; `.openbot-ref` detached tanpa checkout working tree untuk `resources/` — file katalog diambil via `git show` (cmd redirect, bukan PowerShell).
 - Sisa: rebuild NAS + re-pair APK lalu uji visual nyata (pasang Gmail dari Apps, sign-in Google di browser NAS, agen buat draft lalu kamu tekan Send). Berikutnya hanya bila diminta: antrean audit lama.
+
+### 2026-12-09 - sesi (31) — Verifikasi NAS Fase 4 slice 2 (Google Workspace broker)
+- Log container owner: `HEADLESS_GOOGLE_WORKSPACE_OK` (18 asersi cocok persis lokal) via `sudo docker exec -w /app hadam env -u HADAM_DATA_DIR bun /app/scripts/headless-google-workspace-e2e.ts`.
+- Status slice 2 kini: tervalidasi lokal + NAS container (F-046); uji visual nyata via APK/akun Google asli masih pending.
+- Sisa berikutnya hanya bila diminta: antrean audit lama (H-02, H-03/L-05, M-03, M-08, M-09, M-11, L-02, L-06).
 
 ### 2026-12-09 - sesi (27) — Cherry-pick 0.87 Fase 3 slice 6: WhatsApp API-key agent connector + every-message
 - Commit runtime: `a4c30dd`. HEAD `a4c30dd` == `origin/main` (docs sesi ini menyusul sebagai commit terpisah).
