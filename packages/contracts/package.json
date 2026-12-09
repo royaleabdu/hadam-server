@@ -426,7 +426,15 @@
     "./team-protocol/v10-webrtc-adapter": "./src/team-protocol/v10-webrtc-adapter.ts",
     "./watch-protocol": "./src/watch-protocol.ts",
     "./signal-protocol/watch-relay": "./src/signal-protocol/watch-relay.ts",
-    "./team-protocol/watch-relay-v1": "./src/team-protocol/watch-relay-v1.ts"
+    "./team-protocol/watch-relay-v1": "./src/team-protocol/watch-relay-v1.ts",
+    "./health": "./src/health.ts",
+    "./team-protocol/conversation-delta-item-type-v1": "./src/team-protocol/conversation-delta-item-type-v1.ts",
+    "./team-protocol/ui-block-health-v1": "./src/team-protocol/ui-block-health-v1.ts",
+    "./team-protocol/usage-read-failed-reason-v1": "./src/team-protocol/usage-read-failed-reason-v1.ts",
+    "./team-protocol/channel-task-starts-v1": "./src/team-protocol/channel-task-starts-v1.ts",
+    "./team-protocol/inline-file-bodies-v1": "./src/team-protocol/inline-file-bodies-v1.ts",
+    "./team-protocol/agent-turn-retry-v1": "./src/team-protocol/agent-turn-retry-v1.ts",
+    "./ipc-turn-retry": "./src/ipc-turn-retry.ts"
   },
   "scripts": {
     "typecheck": "bun ../../scripts/type-checker.ts --noEmit -p tsconfig.json"

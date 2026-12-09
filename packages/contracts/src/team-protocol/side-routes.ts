@@ -10,6 +10,7 @@ import {
   withChannelPicture,
 } from "./channel-picture-v1";
 import { withChannelSeenSubtasks } from "./channel-seen-subtasks-v1";
+import { withChannelTaskStarts } from "./channel-task-starts-v1";
 import { withChannelTaskWaits } from "./channel-task-waits-v1";
 import { CHANNEL_ROUTES, channelRequest, channelResponse, isChannelRoute } from "./channels-v1";
 import { isChannelHistoryExtentRoute, withChannelHistoryExtent } from "./history-extent-v1";
@@ -34,6 +35,7 @@ export interface TeamSideRouteOptions {
   channelBrowser?: boolean;
   channelSeenSubtasks?: boolean;
   channelTaskWaits?: boolean;
+  channelTaskStarts?: boolean;
   mcpManyServers?: boolean;
   providerManyAccounts?: boolean;
   providerManyAccountsV2?: boolean;
@@ -63,7 +65,9 @@ const CHANNEL_CODEC: TeamSideRouteCodec = {
     const pictured = options?.channelPicture && status < 400 ? withChannelPicture(path, isolated, value) : isolated;
     const browser = options?.channelBrowser && status < 400 ? withChannelBrowser(path, pictured, value) : pictured;
     const seen = options?.channelSeenSubtasks && status < 400 ? withChannelSeenSubtasks(path, browser, value) : browser;
-    const waits = options?.channelTaskWaits && status < 400 ? withChannelTaskWaits(path, seen, value) : seen;
+    const waited =
+      status >= 400 ? seen : options?.channelTaskWaits ? withChannelTaskWaits(path, seen, value, options.channelTaskStarts === true) : seen;
+    const waits = options?.channelTaskStarts && status < 400 ? withChannelTaskStarts(path, waited, value) : waited;
     const multiSelect =
       options?.promptMultiSelect && status < 400 ? withChannelPromptMultiSelect(path, waits, value) : waits;
     return options?.channelAttention && status < 400 && isChannelAttentionRoute(path)
