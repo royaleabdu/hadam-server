@@ -44,6 +44,8 @@ import type { AgentService } from "../backend/agent-service";
 import { SidebarPinStore } from "../main/sidebar-pin-store";
 import type { HeadlessProviderAdmin } from "./headless-provider-admin";
 import type { HeadlessAppsServices } from "./headless-apps-services";
+import { SERVER_TIMEZONE_PREFERENCE_FILE, ServerTimezonePreferenceStore } from "../main/server-timezone-preference-store";
+import { localTimezone } from "../backend/agent/routine-tools";
 
 export interface HeadlessAdminServices {
   skills: SkillMarketplaceService;
@@ -77,6 +79,7 @@ export interface HeadlessAdminServices {
     channelFolders: ReturnType<typeof createChannelFolders>;
     agentLimit: HostAgentLimitSetting;
     contextCompactionSizes: ContextCompactionSizesControl;
+    timezone: ServerTimezonePreferenceStore;
   };
 }
 
@@ -220,6 +223,12 @@ export async function buildHeadlessAdminServices(options: {
   const sidebarPins = new SidebarPinStore(join(dataDir, "openbot-sidebar-pins-v1.json"));
   await Effect.runPromise(sidebarPins.load());
 
+  const timezone = new ServerTimezonePreferenceStore(
+    join(dataDir, SERVER_TIMEZONE_PREFERENCE_FILE),
+    () => localTimezone(),
+  );
+  await Effect.runPromise(timezone.load());
+
   return {
     skills,
     localSkillTools: localSkillTools(skills),
@@ -245,6 +254,7 @@ export async function buildHeadlessAdminServices(options: {
       channelFolders,
       agentLimit,
       contextCompactionSizes,
+      timezone,
       ...(options.providers ? { providers: options.providers } : {}),
     },
   };

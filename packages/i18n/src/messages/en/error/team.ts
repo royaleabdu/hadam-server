@@ -45,6 +45,8 @@ export const messages = defineMessages("error.team", {
   "error.team.bindFailed": "Could not bind the team API.",
   "error.team.signInRequired": "OpenBot sign-in is required.",
   "error.team.authenticationRequired": "Authentication required.",
+  "error.team.serverRecapUnsupported": "This OpenBot version cannot send the yearly recap.",
+  "error.team.serverRecapUnavailable": "The yearly recap is not available right now. Try again later.",
   "error.team.agentNotFound": "Agent not found.",
   "error.team.routeNotFound": "Route not found.",
   "error.team.requestFailed": "Request failed.",
