@@ -70,7 +70,12 @@
 | `src/backend/messaging/whatsapp-agent/whatsapp-agent-api.ts` | klien HTTP WhatsApp Agent Platform upstream (`/agent/v1/updates|messages|statuses|media`, batas `WHATSAPP_AGENT_LIMITS`) |
 | `src/backend/migrations/0076-messaging-group-every-message.ts` | migrasi 76 upstream: kolom `every_message` di `projection_messaging_allowed_senders` (append-only; history 74/75/76 ditambah) |
 | `scripts/headless-087-whatsapp-agent-e2e.ts` | regresi WhatsApp agent: caps V10, parse token, connect tolak/simpan, delivery ke agen, post ke platform palsu, route gate, disconnect |
-| `src/headless/headless-sign-in-relay.ts` | sign-in relay headless (Fase 4 slice 1): `buildHeadlessMcpOAuth` (store/proxy/redirect+McpOAuth, sebelum AgentService) + `buildHeadlessSignInRelay` (ProviderHostSignIns/ProviderAccountsHost/SignInRelayHost dari instance mcpSignIns yang sama) |
+| `src/headless/headless-sign-in-relay.ts` | sign-in relay headless (Fase 4 slice 1): `buildHeadlessMcpOAuth` (store/proxy/redirect+McpOAuth, sebelum AgentService) + `buildHeadlessSignInRelay` (ProviderHostSignIns/ProviderAccountsHost/SignInRelayHost dari instance mcpSignIns yang sama); slice 2: terima `googleSignIn` opsional |
+| `src/backend/google-mcp-sign-in.ts` | Google Workspace MCP (Fase 4 slice 2): `GOOGLE_MCP_SCOPES` 6 server (Drive hanya readonly+file), `GoogleTokenBroker`, `withGoogleTokenBroker` (intercept token POST client_id OpenBot) |
+| `src/backend/gmail-drafts.ts` | Gmail draft send (Fase 4 slice 2): find/send draft via Gmail API, kartu konfirmasi `gmailSendCardSpec`, tolak draft berubah |
+| `src/main/google-token-broker.ts` | factory `googleSignIn` (Fase 4 slice 2): client_id default proyek Workspace / override env, broker POST ke Signal `/v1/google/oauth/token` dengan Bearer tiket |
+| `src/backend/agent/attention-registry.ts` | + permukaan `confirmed` generik (Fase 4 slice 2): `#runConfirmedAction` menjalankan callback hanya untuk responder privileged yang menekan action yang cocok |
+| `resources/plugin-catalog/` | katalog lokal headless: 6 plugin Google (gmail/google-calendar/google-docs/google-drive/google-sheets/google-slides) versi 1.0.0; sisanya dari API remote |
 | `src/headless/headless-browser-host.ts` | + tab privat: `openPrivate` (BrowserContext terisolasi per tab), `privateTab`, `isPrivate` jujur untuk host sign-in lokal/relay |
 | `scripts/headless-f4-sign-in-relay-e2e.ts` | regresi sign-in relay: caps V10 (delta-expanded), MCP/provider/account relay + atHost, printed-link 404, route gate 400 (absent-delta), accounts/host-sign-in shapes, unauth 401 |
 | `scripts/headless-ice-restart-e2e.ts` | regresi ICE headless: re-offer dari API + sinyal `ice-restart`, data mengalir sesudahnya, ICE servers refresh saat `ready` |
