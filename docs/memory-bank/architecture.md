@@ -62,6 +62,10 @@
 | `src/main/email/email-service.ts` | email service upstream (dipakai headless 0.87 Fase 3 slice 4): + `defaultAccountId()` fallback akun pertama, overview `defaultAccountId`, addAccount limit/duplicate via store, remove reset default |
 | `src/main/team-api/email-single-mailbox.ts` | filtering single-mailbox untuk client tanpa `email-multi-account-v1`: overview/templates/sync hanya akun default |
 | `scripts/headless-087-email-multi-account-e2e.ts` | regresi email-multi-account: cap V10, store refusal, overview default, apply default, single-mailbox filtering, route loopback |
+| `src/main/email/email-template-store.ts` | template/signature store upstream (+ kartu slice 5): `cards` persisten, save/drop kartu, logo kartu sebagai picture |
+| `src/main/email/email-watcher.ts` | watcher IMAP upstream (+ domain rules slice 5): rule persis dulu, lalu domain terpanjang (`emailDomainCovers`) |
+| `packages/brand/src/email-designs.ts` | render email upstream (+ kartu slice 5): `renderSignatureCard*`/`signatureCardText`, kartu di desain template + email polos |
+| `scripts/headless-087-email-signature-domain-e2e.ts` | regresi signature-cards + domain-rules: caps V10, codec kartu/domain, drop-on-text-save/remove, overview domainRules + filter, compose HTML kartu, route cap gate |
 | `scripts/headless-ice-restart-e2e.ts` | regresi ICE headless: re-offer dari API + sinyal `ice-restart`, data mengalir sesudahnya, ICE servers refresh saat `ready` |
 | `scripts/headless-vercel-provider-e2e.ts` | regresi provider Vercel: deskriptor `vercel` + driver Pi + extension gateway (Bearer, tanpa kunci asli) |
 | `scripts/headless-mcp-e2e.ts` | regresi MCP headless: cap `mcp-servers-v1`, list GET 200, save 200 (server baru `id: ""`), list menampilkan server baru; wiring dari builder produksi |

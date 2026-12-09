@@ -1,6 +1,6 @@
 # Progress
 
-> Catatan eksekusi. Diperbarui sampai 2026-12-09 (F-042, sesi 25). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
+> Catatan eksekusi. Diperbarui sampai 2026-12-09 (F-043, sesi 26). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
 
 ## Penyiapan dokumen — 2026-12-04
 - Status: tervalidasi (recon + arsitektur + PRD + design + tech stack + plan)
@@ -293,3 +293,12 @@ gates:
 ## Verifikasi NAS 0.87 Fase 3 slice 2–4 — 2026-12-09 (sesi 25)
 - Log container diterima dari owner (07:43–07:45 UTC): `HEADLESS_087_SERVER_RECAP_OK`, `HEADLESS_087_MEMORY_SOURCE_OK`, `HEADLESS_087_EMAIL_MULTI_ACCOUNT_OK`; notifikasi `not-installed` dari probe provider e2e (temp-dir) bukan jalur kegagalan. Host `Host is online on Signal.` 07:40:39 sekali, tanpa restart flap.
 - Kesimpulan: slice 2–4 tervalidasi di NAS; yang tersisa hanya uji visual APK untuk recap/memory/email. Fase 3 berikutnya: tunggu keputusan owner (signature-cards/domain-rules vs WhatsApp API-key).
+
+## Cherry-pick 0.87 Fase 3 slice 5 (email-signature-cards + email-domain-rules) — 2026-12-09
+- Status: tervalidasi lokal (NAS pending rebuild + re-pair); slice 2–4 sudah hijau di NAS (sesi 25)
+- Slice (`0fab627`): **email-signature-cards-v1 + email-domain-rules-v1** dari upstream `e02b18c52` bagian email, server-side saja (15 file). Kontrak: `EmailSignatureCard*` + `EMAIL_SIGNATURE_CARD_LIMITS` + `isEmailSignatureCard*` + `EmailSendInput.signature`; `EmailDomainRule` + `isEmailDomain`/`emailDomainCovers` + change kind `domain-rule-set` + `overview.domainRules?`. Caps/routes/codecs append V10 sesudah `email-multi-account-v1`; routes `/v1/email/signature-cards` + `/v1/email/save-signature-card` digerbang cap kartu.
+- Backend: `email-preferences` `domainRules` (decode lowercase); `email-apply` `setDomainRule` + rename/delete generik; `email-watcher` domain terpanjang sesudah rule persis; `email-template-store` `cards` (save/list oleh `signatureCards()`/`saveSignatureCard()`, kartu terbuang saat save teks/remove signature, logo kartu kept); `email-operations` +2 method; `email-service` apply `domain-rule-set`, overview `domainRules`, hapus akun bersihkan domainRules-nya, send membaca `templateStore.card(signature)`; `email-send`/`brand` render kartu ke HTML (desain template + email polos, logo inline CID dedupe).
+- Host: `ipc/email-inputs` `parseEmailSignatureCardInput`; `route-email` kartu + cap gate; `email-single-mailbox` filter `domainRules`; `team-api-server` gating kedua cap pada `options.email`.
+- Bukti lokal: `HEADLESS_087_EMAIL_SIGNATURE_DOMAIN_OK` (28 asersi — caps V10, codec domain/covers, save kartu teks persis upstream, drop-on-text-save, drop-on-remove, logo asing `missing`, overview domainRules, single-mailbox filter route+pure, compose HTML berisi kartu + link, route 400 tanpa cap/script/too-many-links, send bad-id 400); regresi batch1 (delta=106), email-multi-account, server-recap, memory-source, workflow-channels hijau; typecheck contracts bersih; diff vs upstream untuk 15 file slice ini nol.
+- Scope dijaga: renderer/preload/mock, i18n UI EN (kata `email.rules.*`/`email.signature.kind*` renderer-only — bukan kunci `sourceText` server), stories tidak ikut.
+- Sisa: rebuild NAS + re-pair APK lalu uji visual (buat kartu tanda tangan; kirim email dengan kartu; buat domain rule dan lihat pesan masuk berpindah folder). Fase 3 berikutnya menunggu keputusan: WhatsApp API-key agent connector; Google Workspace tetap **defer** (`SignInRelayHost`).
