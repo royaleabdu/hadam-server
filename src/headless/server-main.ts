@@ -25,6 +25,7 @@ import { CustomProviderStore } from "../main/custom-provider-store";
 import { ProviderCredentialStore } from "../main/provider-credential-store";
 import { VaultStore } from "../main/vault-store";
 import { VaultService } from "../main/vault-service";
+import { BrowserViewGateway } from "../main/browser-view-gateway";
 import { ProviderRuntimeManager } from "../main/provider-runtime-manager";
 import { ProviderUseSettingsStore } from "../main/provider-use-settings-store";
 import { HermesInstaller } from "../main/hermes-installer";
@@ -116,6 +117,7 @@ interface Stack {
   localApiPort: number;
   identity: { serverId: string; serverName: string; publicKey: string };
   browser: HeadlessBrowserHost | null;
+  browserView: BrowserViewGateway | undefined;
   workflows: import("../backend/workflows/workflows").WorkflowsHandle;
   providerRuntimes: ProviderRuntimeManager;
   apps: import("./headless-apps-services").HeadlessAppsServices;
@@ -376,6 +378,17 @@ async function buildStack(): Promise<Stack> {
   // Workflow (opsi B): aktifkan kapabilitas workflow.
   const workflows = await buildHeadlessWorkflows({ agents, mailbox, database });
 
+  // Live view browser (F-027): tanpa browserView, route viewSessions selalu
+  // 404 browserViewUnavailable dan panel browser APK tidak bisa dibuka.
+  // Gateway yang sama seperti desktop; host headless kini menyediakan
+  // startView/dispatchViewInput/copyViewSelection/answerViewDialog nyata.
+  const browserView = browser
+    ? new BrowserViewGateway({
+        browser: browser as never,
+        authenticate: (token) => teamStore.authenticate(token),
+      })
+    : undefined;
+
   const api = new TeamApiServer({
     store: teamStore,
     agents: agents as never,
@@ -384,6 +397,7 @@ async function buildStack(): Promise<Stack> {
     // bila `channels` diteruskan; tanpa ini GET /v1/channels membalas 400 channelsUnsupported.
     channels: agents.channels as never,
     browser: browserDep,
+    ...(browserView ? { browserView: browserView as never } : {}),
     hiddenAgents: agents as never,
     skills: adminServices.skills as never,
     agentTasks: agents as never,
@@ -409,7 +423,7 @@ async function buildStack(): Promise<Stack> {
     appVersion: VERSION,
   });
   const localApiPort = await Effect.runPromise(api.start());
-  return { centralAuth, teamStore, api, localApiPort, identity, browser, workflows, providerRuntimes, apps: appsServices, mcp: mcpServices };
+  return { centralAuth, teamStore, api, localApiPort, identity, browser, browserView, workflows, providerRuntimes, apps: appsServices, mcp: mcpServices };
 }
 
 async function ensureRegistered(stack: Stack): Promise<void> {

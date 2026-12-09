@@ -1280,20 +1280,137 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
     return Effect.succeed([]);
   }
 
-  startView(..._args: unknown[]): Effect.Effect<unknown, BrowserOperationError> {
-    return Effect.succeed(null);
+  // --- Live view (F-027): panel browser APK/desktop membuka view session lewat
+  // BrowserViewGateway (route-browser viewSessions). Tanpa startView/dispatch
+  // yang nyata, route itu selalu 404 browserViewUnavailable di headless.
+  // Frame memakai polling screenshot Playwright (cukup untuk panel preview);
+  // input diteruskan ke mouse/keyboard Playwright apa adanya.
+
+  startView(
+    tabId: string,
+    onFrame: (frame: { sequence: number; width: number; height: number; image: Uint8Array }) => void,
+    onEnded?: (reason: string) => void,
+    options: { viewport?: { width: number; height: number }; frameSize?: { width: number; height: number } } = {},
+  ): Effect.Effect<() => Effect.Effect<void>, BrowserOperationError> {
+    const self = this;
+    return Effect.tryPromise({
+      try: async () => {
+        const tab = self.#tabs.get(tabId);
+        if (!tab) throw new Error(`Unknown browser tab: ${tabId}`);
+        const width = options.frameSize?.width ?? self.#viewport.width;
+        const height = options.frameSize?.height ?? self.#viewport.height;
+        let sequence = 0;
+        let stopped = false;
+        let timer: ReturnType<typeof setInterval> | null = null;
+        let inFlight = false;
+        const capture = async () => {
+          if (stopped || inFlight) return;
+          inFlight = true;
+          try {
+            const buffer = (await tab.page.screenshot({
+              type: "jpeg",
+              quality: 70,
+              clip: { x: 0, y: 0, width, height },
+            })) as Buffer;
+            if (!stopped) onFrame({ sequence: sequence++, width, height, image: new Uint8Array(buffer) });
+          } catch {
+            // halaman sedang navigasi — frame berikutnya menyusul
+          } finally {
+            inFlight = false;
+          }
+        };
+        void capture();
+        timer = setInterval(() => void capture(), 150);
+        const stop = () =>
+          Effect.sync(() => {
+            if (stopped) return;
+            stopped = true;
+            if (timer) clearInterval(timer);
+            timer = null;
+            onEnded?.("Browser view closed.");
+          });
+        return stop;
+      },
+      catch: browserFailure,
+    });
   }
 
-  dispatchViewInput(..._args: unknown[]): Effect.Effect<void, BrowserOperationError> {
-    return Effect.void;
+  dispatchViewInput(
+    tabId: string,
+    input: {
+      type: string;
+      action?: string;
+      x?: number;
+      y?: number;
+      button?: string;
+      deltaX?: number;
+      deltaY?: number;
+      key?: string;
+      text?: string;
+    },
+  ): Effect.Effect<void, BrowserOperationError> {
+    const self = this;
+    return Effect.tryPromise({
+      try: async () => {
+        const tab = self.#tabs.get(tabId);
+        if (!tab) throw new Error(`Unknown browser tab: ${tabId}`);
+        if (input.type === "pointer") {
+          const x = Number(input.x) || 0;
+          const y = Number(input.y) || 0;
+          const button = input.button === "middle" || input.button === "right" ? input.button : "left";
+          if (input.action === "move") await tab.page.mouse.move(x, y);
+          else if (input.action === "down") {
+            await tab.page.mouse.move(x, y);
+            await tab.page.mouse.down({ button });
+          } else if (input.action === "up") await tab.page.mouse.up({ button });
+          else if (input.action === "wheel")
+            await tab.page.mouse.wheel(Number(input.deltaX) || 0, Number(input.deltaY) || 0);
+        } else if (input.type === "key") {
+          const key = String(input.key ?? "");
+          if (input.action === "down" && key) await tab.page.keyboard.down(key);
+          else if (input.action === "up" && key) await tab.page.keyboard.up(key);
+          else if (input.action === "char" && input.text) await tab.page.keyboard.type(input.text);
+          else if (key) await tab.page.keyboard.press(key);
+        } else if (input.type === "paste") {
+          if (input.text) await tab.page.keyboard.insertText(input.text);
+        } else if (input.type === "cut") {
+          await tab.page.keyboard.press("Control+x");
+        }
+        tab.lastUsedAt = Date.now();
+      },
+      catch: browserFailure,
+    });
   }
 
-  copyViewSelection(..._args: unknown[]): Effect.Effect<unknown, BrowserOperationError> {
-    return Effect.succeed(null);
+  copyViewSelection(tabId: string, max: number): Effect.Effect<string | null, BrowserOperationError> {
+    const self = this;
+    return Effect.tryPromise({
+      try: async () => {
+        const tab = self.#tabs.get(tabId);
+        if (!tab) throw new Error(`Unknown browser tab: ${tabId}`);
+        const text = await tab.page.evaluate("(() => { const s = window.getSelection(); return s ? s.toString() : ''; })()");
+        return typeof text === "string" && text.length > 0 ? text.slice(0, Math.max(0, max)) : null;
+      },
+      catch: browserFailure,
+    });
   }
 
-  answerViewDialog(..._args: unknown[]): Effect.Effect<void, BrowserOperationError> {
-    return Effect.void;
+  answerViewDialog(tabId: string, id: string, accept: boolean): Effect.Effect<void, BrowserOperationError> {
+    const self = this;
+    return Effect.tryPromise({
+      try: async () => {
+        const tab = self.#tabs.get(tabId);
+        if (!tab) throw new Error(`Unknown browser tab: ${tabId}`);
+        const dialog = tab.dialog;
+        if (!dialog) throw new Error("No dialog is open in this tab.");
+        if (dialog.id !== id) throw new Error(`Dialog ${id} is not the open dialog (${dialog.id}).`);
+        if (accept) await dialog.dialog.accept();
+        else await dialog.dialog.dismiss();
+        tab.dialog = null;
+        tab.revision += 1;
+      },
+      catch: browserFailure,
+    });
   }
 
   async dispose(): Promise<void> {
