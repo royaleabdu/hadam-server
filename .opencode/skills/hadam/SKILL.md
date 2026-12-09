@@ -9,7 +9,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - **Slug:** hadam
 - **Dibuat:** 2026-12-04
 - **Terakhir diperbarui:** 2026-12-09
-- **last_scanned_commit:** e273a65
+- **last_scanned_commit:** 4a59263
 - **last_scanned_at:** 2026-12-09
 - **Pengelola:** faham-project
 
@@ -39,7 +39,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | `docs/audit-triage-2026-12-07.md` | audit triage | ada | 2026-12-07 | triase audit sesi ses_db08e2343 terhadap HEAD 94e6e3c; antrean fix aman (M-01/M-02/M-05/M-10/M-12/M-14 sebagian SELESAI â€” lihat sesi 6) |
 | `docs/tech-stack.md` | tech stack | ada | 2026-12-04 | |
 | `docs/implementation-plan.md` | plan (arsip historis) | selesai (Langkah 1–8 dieksekusi) | 2026-12-09 | BUKAN antrean kerja aktif; pekerjaan aktif dicatat di progress.md per slice |
-| `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-09 | log eksekusi s/d F-042 (sesi 24) |
+| `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-09 | log eksekusi s/d F-042 (sesi 25) |
 | `docs/memory-bank/architecture.md` | memory-bank | ada | 2026-12-09 | peta file aktual |
 | `replica/recon.md` | recon | ada | 2026-12-04 | |
 | `replica/architecture.md` | architecture | ada | 2026-12-04 | |
@@ -124,6 +124,10 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 
 ## 5. Catatan sesi
 
+### 2026-12-09 - sesi (25) — Verifikasi NAS slice 2–4 (server-recap, agent-memory-source, email-multi-account)
+- Log owner 07:43–07:45: `HEADLESS_087_SERVER_RECAP_OK` + `HEADLESS_087_MEMORY_SOURCE_OK` + `HEADLESS_087_EMAIL_MULTI_ACCOUNT_OK`; host online sekali 07:40:39 tanpa flap.
+- Sisa: uji visual APK (Your Year, select Memory, halaman Email/multi-mailbox/default) — belum dikonfirmasi. Fase 3 berikutnya tunggu keputusan: signature-cards/domain-rules vs WhatsApp API-key; Google Workspace defer (`SignInRelayHost`).
+
 ### 2026-12-09 - sesi (24) — Cherry-pick 0.87 Fase 3 slice 4: email-multi-account + wiring email headless
 - Commit runtime: `e273a65`. HEAD `e273a65` == `origin/main` (docs sesi ini menyusul sebagai commit terpisah).
 - Port slice server-side `4291ba43f` (email-multi-account): kontrak (limit 10, error `limit`, `defaultAccountId` di overview, change kind `default-account`) + cap `email-multi-account-v1` append V10; `email-account-store` refusal duplicate/limit di dalam write lock (`EmailAccountAddRefusal`); `email-preferences` `defaultAccountId`; `email-service` `defaultAccountId()` (preferred bila ada, else akun pertama) + overview + `addAccount` limit/duplicate via store + `removeAccount` reset default + `apply` `default-account` (missing bila akun tak ada); `email-operations` tambah `defaultAccountId()`; `email-single-mailbox.ts` baru (filter overview/templates/sync untuk client tanpa cap); `route-email` filtering + admin-gate `default-account` (403 member); `team-api-server` gating cap `email-multi-account-v1` + event filter `email-sync-changed`; EN i18n `error.email.limit` + server default-mailbox keys.
@@ -131,7 +135,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - Scope dijaga: `email-signature-cards-v1` + `email-domain-rules-v1` **tidak** ikut (dari commit upstream raksasa `e02b18c52`; butuh `signatureCards()`/`saveSignatureCard()` + `setDomainRule` + watcher domainRules + `composeMessage` card — slice terpisah menunggu keputusan). Renderer picker/settings, i18n non-EN, mock, stories tidak ikut.
 - Bukti lokal: `HEADLESS_087_EMAIL_MULTI_ACCOUNT_OK` (26 asersi) + regresi `HEADLESS_087_BATCH1_OK` (delta=104) + `HEADLESS_087_SERVER_RECAP_OK` + `HEADLESS_087_MEMORY_SOURCE_OK` + `HEADLESS_WORKFLOW_CHANNELS_OK` + `HEADLESS_PROVIDERS_OK`; typecheck contracts + i18n bersih; touched tsc hanya 5 hit lama di `server-main` (bukan baris baru).
 - Jebakan: `@openbot/contracts/ipc-email` bukan subpath exports — semua import lewat barrel `@openbot/contracts/ipc`; `overview`/`apply` di-gate `enabled` (`whileEnabled` → `missing`) jadi e2e harus `setSettings({enabled:true})` dulu; service load memo sekali — seed `email-accounts.json` via store SEBELUM `createEmailService`, dan `defaultAccountId()` sinkron baru valid sesudah load pertama.
-- Sisa: rebuild NAS + re-pair APK lalu uji visual (halaman Email, tambah 2 mailbox, set default, client lama hanya lihat default). Fase 3 berikutnya menunggu keputusan: `email-signature-cards`/`email-domain-rules` (slice terpisah) atau WhatsApp API-key; Google Workspace tetap **defer** (butuh `SignInRelayHost`).
+- Sisa: uji visual (halaman Email, tambah 2 mailbox, set default, client lama hanya lihat default). Fase 3 berikutnya menunggu keputusan: `email-signature-cards`/`email-domain-rules` (slice terpisah) atau WhatsApp API-key; Google Workspace tetap **defer** (butuh `SignInRelayHost`).
 
 ### 2026-12-09 - sesi (23) — Cherry-pick 0.87 Fase 3 slice 3: agent-memory-source
 - Commit runtime: `8374f70`. HEAD `8374f70` == `origin/main` (docs sesi ini menyusul sebagai commit terpisah).

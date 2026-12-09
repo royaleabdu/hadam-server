@@ -1,6 +1,6 @@
 # Progress
 
-> Catatan eksekusi. Diperbarui sampai 2026-12-09 (F-042, sesi 24). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
+> Catatan eksekusi. Diperbarui sampai 2026-12-09 (F-042, sesi 25). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
 
 ## Penyiapan dokumen — 2026-12-04
 - Status: tervalidasi (recon + arsitektur + PRD + design + tech stack + plan)
@@ -269,22 +269,27 @@ gates:
 - Sisa: rebuild NAS + re-pair APK lalu uji visual (webhook routines + domain kustom). Fase 3 berikutnya menunggu keputusan: server-recap, lalu Google Workspace / WhatsApp API-key / agent-memory-source / email-multi-account (port per slice atau defer tercatat).
 
 ## Cherry-pick 0.87 Fase 3 slice 2 (server-recap) — 2026-12-09
-- Status: tervalidasi lokal (NAS pending rebuild + re-pair)
+- Status: tervalidasi lokal + NAS hijau 2026-12-09 (container e2e 07:43, host online stabil)
 - Slice (`e289eb7`): **server-recap / Your Year** dari upstream `6854a2146`, server-side saja. Kontrak `ipc-server-recap` (edisi 2026) + kapabilitas `server-recap-v1` append V10 + codecs; backend `database/server-recap.ts` (per-person batch dari proyeksi pesan/channel/usage/routine runs, hidden agents excluded, zoned time); `AgentUsage.readRecaps`; `usage-report-reader` `readServerRecapInWorker` + branch worker `recap`; `AgentService.getServerRecap` (cache batch 15 menit); route `POST /v1/recap`; EN i18n `error.team.serverRecap*`.
 - Headless: `ServerTimezonePreferenceStore` dipasang di admin builder (`admin.timezone`) — recap memakai timezone server yang benar (sebelumnya selalu UTC) dan route host-timezone ikut hidup. `localReaderId` tidak dipasang.
 - Bukti lokal: `HEADLESS_087_SERVER_RECAP_OK` (16 asersi — seed DB temp, hidden excluded, decode round-trip, cap V10, route 200/400); regresi batch1 (delta=102) + workflow-channels hijau; typecheck contracts/i18n + touched tsc bersih.
-- Sisa: rebuild NAS + re-pair APK lalu uji visual kartu Your Year. Fase 3 berikutnya menunggu keputusan: Google Workspace / WhatsApp API-key / `agent-memory-source` / `email-multi-account`.
+- Sisa: uji visual kartu Your Year di APK (re-pair bila belum). Slice 3–4 selesai sesudahnya.
 
 ## Cherry-pick 0.87 Fase 3 slice 3 (agent-memory-source) — 2026-12-09
-- Status: tervalidasi lokal (NAS pending rebuild + re-pair)
+- Status: tervalidasi lokal + NAS hijau 2026-12-09 (container e2e 07:44, host online stabil)
 - Slice (`8374f70`): **agent-memory-source** dari upstream `20951b249`, server-side saja. Kontrak `ipc-agent-memory-source` (choices openbot/off/hindsight/mem0) + kapabilitas `agent-memory-source-v1` append V10 + codecs; `AgentHostSettings.read/updateMemorySource` + `MemorySourceAccountError`; `external-memory.ts` (dispatch `remember`/`search_memories` ke row MCP app, redact + abort); persist `memorySource` di `agent-store`; cleanup row di `deleteAgent`; flip choice-aware di developer-instructions/memory-review/thread-lifecycle; `route-mcp` kunci row memori untuk admin saja.
 - Temuan: headless tidak pernah membangun `createAgentHostSettings` — semua kapabilitas host-settings mati. Kini builder membangunnya nyata (BusyMessageMode + AgentDefaults stores) bila `mcpAccess` dipasang; `server-main` memasang setelah MCP services (pola desktop).
 - Bukti lokal: `HEADLESS_087_MEMORY_SOURCE_OK` (15 asersi — cap V10, read openbot, update mem0 tanpa sign-in ditolak 400, off, openbot aktif lagi, external dispatch memanggil app + signed-out gagal); regresi batch1 (delta=103), server-recap, providers, workflow-channels hijau; typecheck contracts/i18n bersih.
-- Sisa: rebuild NAS + re-pair APK lalu uji visual (select Memory di APK). Fase 3 berikutnya menunggu keputusan: WhatsApp API-key / `email-multi-account`; Google Workspace **defer** (butuh `SignInRelayHost`).
+- Sisa: uji visual (select Memory di APK, belum dikonfirmasi). Slice 4 selesai sesudahnya; Google Workspace **defer** (butuh `SignInRelayHost`).
 
 ## Cherry-pick 0.87 Fase 3 slice 4 (email-multi-account + wiring email headless) — 2026-12-09
-- Status: tervalidasi lokal (NAS pending rebuild + re-pair)
+- Status: tervalidasi lokal + NAS hijau 2026-12-09 (container e2e 07:45, host online stabil)
 - Slice (`e273a65`): **email-multi-account** dari upstream `4291ba43f`, server-side saja. Kontrak (limit 10, error `limit`, `defaultAccountId` di overview, change kind `default-account`) + kapabilitas `email-multi-account-v1` append V10; `email-account-store` refusal duplicate/limit di dalam write lock; `email-preferences` `defaultAccountId`; `email-service` default-account logic; `email-single-mailbox.ts` filtering (overview/templates/sync); `route-email` admin-gate `default-account`; `team-api-server` gating cap + event filter.
 - Temuan: email headless tidak pernah terpasang sama sekali — semua kapabilitas `email-*` mati. Kini `server-main` membangun `createEmailService` nyata (cipher headless, `notifyEmail*`, `generateWorkflowText`, `mailbox.draftFile`/`discardDraft`), meneruskan `email`, `start()` + `dispose()` shutdown (pola desktop).
 - Bukti lokal: `HEADLESS_087_EMAIL_MULTI_ACCOUNT_OK` (26 asersi — cap V10, store refusal duplicate/limit, overview default, apply default + missing, single-mailbox filtering, route loopback cap/no-cap); regresi batch1 (delta=104), server-recap, memory-source, workflow-channels, providers hijau; typecheck contracts/i18n bersih.
-- Sisa: rebuild NAS + re-pair APK lalu uji visual (halaman Email: tambah 2 mailbox, set default, client lama hanya lihat default). Fase 3 berikutnya menunggu keputusan: `email-signature-cards`/`email-domain-rules` (slice terpisah) atau WhatsApp API-key; Google Workspace tetap **defer** (butuh `SignInRelayHost`).
+- Bukti NAS 2026-12-09: host `Host is online on Signal.` 07:40:39 sekali (tanpa `Signal publish restarting`/`Server failed to start`); container menjalankan tiga e2e hijau — server-recap 07:43 (16 asersi), agent-memory-source 07:44 (15 asersi), email-multi-account 07:45 (26 asersi). OpenCode 1.19.6 tersedia (87 model); Hermes 0.22.7 sign-in-required; `not-installed` pi/claude/dll di output e2e adalah probe temp-dir, bukan regresi.
+- Sisa: uji visual di APK (halaman Email: tambah 2 mailbox, set default, client lama hanya lihat default; kartu Your Year; select Memory; re-pair bila belum). Fase 3 berikutnya menunggu keputusan: `email-signature-cards`/`email-domain-rules` (slice terpisah) atau WhatsApp API-key; Google Workspace tetap **defer** (butuh `SignInRelayHost`).
+
+## Verifikasi NAS 0.87 Fase 3 slice 2–4 — 2026-12-09 (sesi 25)
+- Log container diterima dari owner (07:43–07:45 UTC): `HEADLESS_087_SERVER_RECAP_OK`, `HEADLESS_087_MEMORY_SOURCE_OK`, `HEADLESS_087_EMAIL_MULTI_ACCOUNT_OK`; notifikasi `not-installed` dari probe provider e2e (temp-dir) bukan jalur kegagalan. Host `Host is online on Signal.` 07:40:39 sekali, tanpa restart flap.
+- Kesimpulan: slice 2–4 tervalidasi di NAS; yang tersisa hanya uji visual APK untuk recap/memory/email. Fase 3 berikutnya: tunggu keputusan owner (signature-cards/domain-rules vs WhatsApp API-key).
