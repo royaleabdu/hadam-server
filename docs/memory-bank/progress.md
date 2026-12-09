@@ -1,6 +1,6 @@
 # Progress
 
-> Catatan eksekusi. Diperbarui sampai 2026-12-09 (F-043, sesi 26). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
+> Catatan eksekusi. Diperbarui sampai 2026-12-09 (F-044, sesi 27). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
 
 ## Penyiapan dokumen — 2026-12-04
 - Status: tervalidasi (recon + arsitektur + PRD + design + tech stack + plan)
@@ -301,4 +301,14 @@ gates:
 - Host: `ipc/email-inputs` `parseEmailSignatureCardInput`; `route-email` kartu + cap gate; `email-single-mailbox` filter `domainRules`; `team-api-server` gating kedua cap pada `options.email`.
 - Bukti lokal: `HEADLESS_087_EMAIL_SIGNATURE_DOMAIN_OK` (28 asersi — caps V10, codec domain/covers, save kartu teks persis upstream, drop-on-text-save, drop-on-remove, logo asing `missing`, overview domainRules, single-mailbox filter route+pure, compose HTML berisi kartu + link, route 400 tanpa cap/script/too-many-links, send bad-id 400); regresi batch1 (delta=106), email-multi-account, server-recap, memory-source, workflow-channels hijau; typecheck contracts bersih; diff vs upstream untuk 15 file slice ini nol.
 - Scope dijaga: renderer/preload/mock, i18n UI EN (kata `email.rules.*`/`email.signature.kind*` renderer-only — bukan kunci `sourceText` server), stories tidak ikut.
-- Sisa: rebuild NAS + re-pair APK lalu uji visual (buat kartu tanda tangan; kirim email dengan kartu; buat domain rule dan lihat pesan masuk berpindah folder). Fase 3 berikutnya menunggu keputusan: WhatsApp API-key agent connector; Google Workspace tetap **defer** (`SignInRelayHost`).
+- Sisa: rebuild NAS + re-pair APK lalu uji visual (buat kartu tanda tangan; kirim email dengan kartu; buat domain rule dan lihat pesan masuk berpindah folder).
+
+## Cherry-pick 0.87 Fase 3 slice 6 (WhatsApp API-key agent + every-message) — 2026-12-09
+- Status: tervalidasi lokal (NAS pending rebuild + re-pair); slice 2–5 tervalidasi NAS/lokal sesuai catatan masing-masing
+- Slice (`a4c30dd`): **whatsapp-agent-connector-v1 + whatsapp-every-message-v1** dari upstream `cae0d8ee6` + bagian whatsapp `e02b18c52`, server-side saja (30 file). Caps append V10 sesudah `email-domain-rules-v1`; routes overview/connect/disconnect (admin, token API key) + every-message list/update.
+- Backend: driver/API `whatsapp-agent` baru (`WhatsAppAgentRuntime` long-poll); `MessagingService.connectWhatsAppAgent` (probe token, agen harus ada, limit 5, replace, offset backlog disimpan), disconnect/overview, every-message source, post tak terkonfirmasi; threads/prompt owner-chat + every-message; store kolom `every_message`; legacy routing setiap-pesan + tolak nomor awalan 0.
+- Migrasi: **0076** `messaging-group-every-message` append-only + registry + schema history 74/75/76 (paritas test). Ini membatalkan keputusan lama "0076 tidak dibawa" khusus fitur ini.
+- Headless: `headless-apps-services` bangun `WhatsAppAgentRuntime` + driver (pola desktop; origin dev env bila diset).
+- Bukti lokal: `HEADLESS_087_WHATSAPP_AGENT_OK` (20 asersi — caps, parse token, rules, kolom 76, connect ditolak token salah/agen hilang tanpa simpan, connected + offset, backlog dilewati, delivery ke agen, post ke platform palsu, route gate/shape, disconnect hapus kunci) + `SCHEMA76_OK` (v76 idempotent, history cocok); regresi batch1 (delta=108), signature-domain, multi-account, recap, memory-source, workflow hijau; typecheck contracts/i18n bersih.
+- Scope dijaga: pesan Bisnis template/interactive (`a3aaea666`) tidak ikut; renderer/preload/mock/UI tidak ikut; refactor `openbot-database-schema.ts` upstream tidak di-port.
+- Sisa: rebuild NAS + re-pair APK lalu uji visual (API key WhatsApp Settings > Agents ke agen; pengaturan setiap-pesan grup legacy). Fase 3 selesai kecuali Google Workspace (**defer**, butuh `SignInRelayHost`).

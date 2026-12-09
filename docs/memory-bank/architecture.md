@@ -66,6 +66,10 @@
 | `src/main/email/email-watcher.ts` | watcher IMAP upstream (+ domain rules slice 5): rule persis dulu, lalu domain terpanjang (`emailDomainCovers`) |
 | `packages/brand/src/email-designs.ts` | render email upstream (+ kartu slice 5): `renderSignatureCard*`/`signatureCardText`, kartu di desain template + email polos |
 | `scripts/headless-087-email-signature-domain-e2e.ts` | regresi signature-cards + domain-rules: caps V10, codec kartu/domain, drop-on-text-save/remove, overview domainRules + filter, compose HTML kartu, route cap gate |
+| `src/backend/messaging/whatsapp-agent/whatsapp-agent-driver.ts` | driver WhatsApp API-key agent upstream 0.87 (slice 6): long-poll updates, media/status, workspaceId dari token, offset/owner disimpan via callback |
+| `src/backend/messaging/whatsapp-agent/whatsapp-agent-api.ts` | klien HTTP WhatsApp Agent Platform upstream (`/agent/v1/updates|messages|statuses|media`, batas `WHATSAPP_AGENT_LIMITS`) |
+| `src/backend/migrations/0076-messaging-group-every-message.ts` | migrasi 76 upstream: kolom `every_message` di `projection_messaging_allowed_senders` (append-only; history 74/75/76 ditambah) |
+| `scripts/headless-087-whatsapp-agent-e2e.ts` | regresi WhatsApp agent: caps V10, parse token, connect tolak/simpan, delivery ke agen, post ke platform palsu, route gate, disconnect |
 | `scripts/headless-ice-restart-e2e.ts` | regresi ICE headless: re-offer dari API + sinyal `ice-restart`, data mengalir sesudahnya, ICE servers refresh saat `ready` |
 | `scripts/headless-vercel-provider-e2e.ts` | regresi provider Vercel: deskriptor `vercel` + driver Pi + extension gateway (Bearer, tanpa kunci asli) |
 | `scripts/headless-mcp-e2e.ts` | regresi MCP headless: cap `mcp-servers-v1`, list GET 200, save 200 (server baru `id: ""`), list menampilkan server baru; wiring dari builder produksi |
