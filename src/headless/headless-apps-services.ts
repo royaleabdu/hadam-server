@@ -19,6 +19,7 @@ import { slackDriver } from "../backend/messaging/slack/slack-driver";
 import { discordDriver } from "../backend/messaging/discord/discord-driver";
 import { telegramDriver } from "../backend/messaging/telegram/telegram-driver";
 import { whatsAppDriver } from "../backend/messaging/whatsapp/whatsapp-driver";
+import { WhatsAppAgentRuntime, whatsAppAgentDriver } from "../backend/messaging/whatsapp-agent/whatsapp-agent-driver";
 import { GitHubConnectorService } from "../main/github-connector-service";
 import { GitHubConnectorStore } from "../main/github-connector-store";
 import { githubAppConfig } from "../main/github-connector-config";
@@ -129,6 +130,10 @@ export async function buildHeadlessAppsServices(
     makeSignalRepository: makeOpenBotSignalRepository,
   });
 
+  const whatsappAgent = new WhatsAppAgentRuntime({
+    origin: process.env.OPENBOT_DEV_WHATSAPP_AGENT_API_URL || undefined,
+  });
+
   const accountSession = centralAuth;
   const messaging = new MessagingService({
     threads: services.messaging,
@@ -152,11 +157,13 @@ export async function buildHeadlessAppsServices(
       discordDriver({ ingress: signalIngress }),
       telegramDriver({ ingress: signalIngress, history: services.messaging.history }),
       whatsAppDriver({ runtime: whatsapp }),
+      whatsAppAgentDriver({ runtime: whatsappAgent }),
     ],
     downloadsRoot: join(dataDir, "messaging-downloads"),
     statusPath: join(dataDir, "openbot-messaging-status-v1.json"),
     ingress: signalIngress,
     whatsapp,
+    whatsappAgent,
     sidebar: sidebarLayout,
     slackApp: {
       authorize: (input) =>
