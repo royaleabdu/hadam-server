@@ -8,9 +8,9 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - **Nama project:** Hadam
 - **Slug:** hadam
 - **Dibuat:** 2026-12-04
-- **Terakhir diperbarui:** 2026-12-08
-- **last_scanned_commit:** 9d0848e
-- **last_scanned_at:** 2026-12-08
+- **Terakhir diperbarui:** 2026-12-09
+- **last_scanned_commit:** 3cc78bd
+- **last_scanned_at:** 2026-12-09
 - **Pengelola:** faham-project
 
 > Skill ini adalah memori project. Dokumen produksi tetap di `docs/` dan dikelola lewat `opencode-coding-sop`.
@@ -31,15 +31,16 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | `AGENTS.md` | operating rules | ada | 2026-12-04 | aturan SOP project |
 | `docs/PRD.md` | PRD | ada | 2026-12-04 | REQ-001..008 |
 | `docs/design-document.md` | design | ada | 2026-12-04 | |
-| `docs/design-workflow-headless.md` | design | draft | 2026-12-05 | plan Workflow headless (opsi B) |
-| `docs/design-browser-headless.md` | design | draft | 2026-12-05 | plan Chromium headless (opsi B, browser nyata) |
-| `docs/design-skills-files-marketplace-headless.md` | design | draft | 2026-12-07 | plan Skills+Files+Marketplace headless (opsi B) |
-| `docs/design-upstream-cherrypick-0.85.md` | design | draft | 2026-12-07 | cherry-pick fix server 0.85 (opsi 2) |
+| `docs/design-workflow-headless.md` | design | selesai (2026-12-07) | 2026-12-09 | Workflow headless terpasang (F-015) |
+| `docs/design-browser-headless.md` | design | selesai (2026-12-09) | 2026-12-09 | Browser headless F1/F2 + F-025/F-026/F-027/F-028/F-029 (tool lengkap, login, live view) |
+| `docs/design-skills-files-marketplace-headless.md` | design | selesai (2026-12-07) | 2026-12-09 | Skills/Files/Marketplace terpasang |
+| `docs/design-upstream-cherrypick-0.85.md` | design | selesai (2026-12-08) | 2026-12-09 | cherry-pick 0.85 C1/C2/C6 |
+| `docs/design-upstream-cherrypick-0.86.md` | design | selesai (2026-12-08) | 2026-12-09 | C9–C11 + C7/C8 terpasang; ref kini v0.86.1 `bbe8b6f`; migrasi 0076 WhatsApp sengaja tidak dibawa |
 | `docs/audit-triage-2026-12-07.md` | audit triage | ada | 2026-12-07 | triase audit sesi ses_db08e2343 terhadap HEAD 94e6e3c; antrean fix aman (M-01/M-02/M-05/M-10/M-12/M-14 sebagian SELESAI â€” lihat sesi 6) |
 | `docs/tech-stack.md` | tech stack | ada | 2026-12-04 | |
-| `docs/implementation-plan.md` | plan | ada | 2026-12-04 | 8 langkah |
-| `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-04 | log eksekusi |
-| `docs/memory-bank/architecture.md` | memory-bank | ada | 2026-12-04 | peta file |
+| `docs/implementation-plan.md` | plan (arsip historis) | selesai (Langkah 1–8 dieksekusi) | 2026-12-09 | BUKAN antrean kerja aktif; pekerjaan aktif dicatat di progress.md per slice |
+| `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-09 | log eksekusi s/d F-029 (sesi 19) |
+| `docs/memory-bank/architecture.md` | memory-bank | ada | 2026-12-09 | peta file aktual |
 | `replica/recon.md` | recon | ada | 2026-12-04 | |
 | `replica/architecture.md` | architecture | ada | 2026-12-04 | |
 | `replica/features.csv` | feature matrix | ada | 2026-12-04 | |
@@ -50,14 +51,19 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 
 | Aspek | Perintah / nilai | Status | Diverifikasi |
 |---|---|---|---|
-| Stack | Bun 1.4.2 + Node 24, TS, Effect 4, SQLite node:sqlite, ws, node-datachannel | - | - |
+| Stack | Bun 1.4.2 + Node 24, TS, Effect 4, SQLite node:sqlite, ws, node-datachannel; Playwright 1.49.1 + Chromium di image | - | - |
 | Entry point | `src/headless/server-main.ts` (headless, tanpa Electron) | - | - |
 | Install | `bun install --frozen-lockfile` | verified | 2026-12-04 |
 | Typecheck (paket) | `bun run --cwd packages/contracts typecheck` | verified | 2026-12-04 |
-| E2E | `bun scripts/headless-*-e2e.ts` (loopback/publish/db/team-api) | verified | 2026-12-04 |
+| Typecheck file disentuh (Windows) | `& "$env:APPDATA\npm\node_modules\bun\bin\bun.exe" x tsc --ignoreConfig --noEmit --skipLibCheck --module esnext --target es2024 --lib es2024,dom --moduleResolution bundler <file>` lalu filter nama file; error modul Electron-bound transitif = noise lama (verifikasi definitif runtime/container). `bun.ps1` terblokir execution policy — pakai bun.exe langsung | verified | 2026-12-09 |
+| E2E | `bun scripts/headless-*-e2e.ts` (32 script; browser butuh `PLAYWRIGHT_GLOBAL` lokal / di container `/usr/local/lib/node_modules`) | verified | 2026-12-09 |
+| E2E browser slice | `headless-browser-tools-e2e.ts`, `headless-browser-login-e2e.ts`, `headless-browser-view-e2e.ts`, `headless-browser-password-mask-e2e.ts` | verified | 2026-12-09 |
+| E2E container NAS | `sudo docker exec hadam env -u HADAM_DATA_DIR bun /app/scripts/<e2e>.ts` (guard M-12 menolak `/data`) | verified | 2026-12-07 |
 | Build image | `docker compose -f docker/compose.yaml build` (node:24+bun+opencode-ai) | verified | 2026-12-04 (Synology x86_64) |
 | Run | Docker Synology; pairing APK via akun openbot.run; turn OpenCode | verified | 2026-12-04 |
 | Custom LLM | provider custom OpenAI-compatible (env HADAM_CUSTOM_PROVIDER_*) | verified | 2026-12-04 |
+| Browser env | `HADAM_HEADLESS_BROWSER` (default on), `HADAM_BROWSER_MAX_TABS` (default 8), `HADAM_BROWSER_DEBUG=true` untuk log koleksi elemen | verified | 2026-12-09 |
+| Cherry-pick upstream | `.openbot-ref` v0.86.1 (`bbe8b6f`, detached, read-only); diff per file vs ref, port manual satu slice satu commit, bukti lokal sebelum push; JANGAN merge penuh, JANGAN edit migrasi released (append saja) | verified | 2026-12-08 |
 
 ## 3. Keputusan penting
 
@@ -72,6 +78,9 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | 2026-12-05 | Pin versi opencode-ai di Dockerfile | cegah login wajib kambuh tiap rebuild | docker/Dockerfile |
 | 2026-12-07 | Update ke 0.85 via cherry-pick (BUKAN merge penuh) | merge penuh bentrok Electron/headless yang sudah diubah; pertahankan tujuan server-only tanpa Electron | docs/design-upstream-cherrypick-0.85.md |
 | 2026-12-07 | `.openbot-ref` diperbarui ke 0.85.0 (e02b18c) sebagai sumber cherry-pick | ref harus terbaru; cherry-pick fix server-side (opsi 2), uji lokal sebelum push | docs/design-upstream-cherrypick-0.85.md |
+| 2026-12-08 | Sumber cherry-pick kini `.openbot-ref` **v0.86.1** (`bbe8b6f`, detached, read-only); C9–C11 + C7/C8 terpasang satu slice satu commit; migrasi 0076 (WhatsApp) sengaja TIDAK dibawa | 0.86 tanpa protokol V11; WhatsApp di luar scope headless server | docs/design-upstream-cherrypick-0.86.md |
+| 2026-12-08 | Provider `vercel` key-only via Pi (gateway `ai-gateway.vercel.sh/v1`); Apps/MCP di-wire penuh (`mcpServers`/`mcpAccess`/`mcpServerOwners`/`mcpSignIns`) | Paritas desktop agar APK bisa list/save/test MCP + pasang plugin katalog | F-023, F-024 |
+| 2026-12-09 | Browser headless diperbaiki berlapis: tool lengkap + shape/preview valid (F-025), jalur login + vault lokal (F-026), live view gateway terpasang (F-027), urutan frame mulai 1 (F-028), launch Chromium terkunci bersama (F-029) | Bot jatuh ke curl dan panel browser 404/invalid karena host headless tidak lengkap; bukti per lapisan di e2e masing-masing | F-025..F-029 |
 
 ## 4. Kegagalan & solusi
 
@@ -108,6 +117,13 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | F-029 | Log NAS: `[browser] GAGAL start: Target page, context or browser has been closed` lalu `siap` sesudahnya | Race `#ensureContext` tanpa penguncian: dua caller bersamaan sama-sama launch, saling menimpa `#browser`/`#context`, yang kalah ditutup saat dipakai | Satu `#launching` promise bersama (`??=` + finally reset); e2e konkuren 4× open bersamaan 4/4 berhasil, nol Target-closed | resolved | browser/headless | src/headless/headless-browser-host.ts, scripts/headless-browser-tools-e2e.ts | 1x (2026-12-09) |
 
 ## 5. Catatan sesi
+
+### 2026-12-09 - sesi (20) — Sinkronisasi memori/docs sebelum cherry-pick berikutnya
+- Atas instruksi user: "oke, update @hadam dan dokumen2 karena setelah ini kita akan melakukan update cherry pick".
+- HEAD repo `3cc78bd` == `origin/main` (bersih). `.openbot-ref` terverifikasi v0.86.1 `bbe8b6f` detached/clean — sumber diff cherry-pick berikutnya siap tanpa perlu update ref.
+- Disesuaikan: header memori (`Terakhir diperbarui`/`last_scanned_commit` → `3cc78bd`), registri docs (tambah design 0.86; status design lama → selesai; `implementation-plan.md` ditandai arsip historis, bukan antrean aktif), kapabilitas (perintah Windows bun.exe + `PLAYWRIGHT_GLOBAL`, daftar e2e browser baru, env browser, prosedur cherry-pick), keputusan penting (sumber ref v0.86.1 + 0076 tidak dibawa, Vercel, MCP, lapis browser F-025–F-029).
+- Tidak diubah isinya: `design-upstream-cherrypick-0.86.md` (hasil eksekusi sudah lengkap), `progress.md`/`architecture.md` (sudah mutakhir s/d F-029; header progress masih menyebut 2026-12-07 — diperbaiki sekalian di bawah).
+- Sisa antrean audit lama (belum dikerjakan, hanya bila user minta): H-02 `run_script`/`evaluate` gate, H-03 BrowserContext per-agent + L-05, M-03 backpressure, M-08 Docker hardening, M-09 supervisor DB, M-11 harness vitest, L-02, L-06 untrack `*.tsbuildinfo`. Multi-akun `providerAccounts`/`providerHostSignIns` dan `SignInRelayHost` tetap slice terpisah.
 
 ### 2026-12-09 - sesi (19) — Race launch Chromium F-029 selesai lokal
 - Log user: GAGAL (Target-closed) lalu siap — race `#ensureContext` tanpa lock, bukan kerusakan browser.

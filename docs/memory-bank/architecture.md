@@ -1,6 +1,6 @@
 # Architecture
 
-> Peta file penting. Diperbarui tiap langkah yang mengubah struktur. **Aktual 2026-12-07:** server jalan dari `src/headless/server-main.ts` (bukan `entry.ts`); lihat baris "Aktual" di bawah. Tabel lama adalah rencana awal.
+> Peta file penting. Diperbarui tiap langkah yang mengubah struktur. **Aktual 2026-12-09:** server jalan dari `src/headless/server-main.ts` (bukan `entry.ts`); lihat baris "Aktual" di bawah. Tabel lama adalah rencana awal.
 
 ## Rencana struktur (fork)
 

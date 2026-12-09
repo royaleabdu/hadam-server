@@ -2,6 +2,8 @@
 
 > Mode Epic. Setiap langkah kecil, berurutan, tanpa kode, punya verifikasi dengan output yang diharapkan.
 > Sumber kebenaran: `docs/design-document.md` + `replica/architecture.md`. Eksekusi satu langkah per waktu.
+>
+> **Status (2026-12-09): ARSIP HISTORIS — sudah selesai dieksekusi.** Langkah 1–8 di bawah adalah plan awal Epic fork headless (semua langkahnya tervalidasi runtime/container). Ini **bukan** antrean kerja aktif. Pekerjaan aktif (cherry-pick per slice, wiring per kemampuan) dicatat di `docs/memory-bank/progress.md` dan memori `@hadam`; gate awal G0–G3 tercatat di progress.md.
 
 ## Langkah 1: Bootstrap fork & workspace build
 - **Tujuan**: `bun install` sukses untuk subset server dari repo referensi.
