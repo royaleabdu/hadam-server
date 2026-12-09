@@ -20,10 +20,27 @@ const globalRoot = process.env.PLAYWRIGHT_GLOBAL?.trim() || "/usr/local/lib/node
 const require = createRequire(join(globalRoot, "noop.cjs"));
 const { chromium } = require("playwright") as { chromium: any };
 
-const DEFAULT_MAX_TABS = 2;
+const DEFAULT_MAX_TABS = 8;
 const DEFAULT_VIEWPORT = { width: 1280, height: 800 };
 const SNAPSHOT_TEXT_LIMIT = 20_000;
 const CHROME_ARGS = ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"];
+
+// Validator beku (provider-aware codec) memakai nama lama `ownerBotId` dan membatasi
+// title/url. Shape publik tab headless HARUS memenuhi itu, kalau tidak route display
+// throw "Invalid Team protocol v1 HTTP response" (teramati di log NAS 2026-12-09).
+const TAB_TITLE_LIMIT = 2_000;
+const TAB_URL_LIMIT = 8_192;
+// Preview beku: dataUrl JPEG base64, width <= 960, height <= 600.
+const PREVIEW_WIDTH = 960;
+const PREVIEW_HEIGHT = 600;
+const PREVIEW_QUALITY = 72;
+
+interface HeadlessDialog {
+  id: string;
+  type: string;
+  message: string;
+  dialog: any;
+}
 
 interface HeadlessTab {
   id: string;
@@ -31,6 +48,10 @@ interface HeadlessTab {
   ownerThreadId: string | null;
   ownerAgentId: string | null;
   revision: number;
+  lastUsedAt: number;
+  dialog: HeadlessDialog | null;
+  lastTitle: string;
+  lastUrl: string;
 }
 
 export interface HeadlessBrowserOptions {
@@ -79,26 +100,36 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
   }
 
   listTabs(): BrowserTab[] {
-    return [...this.#tabs.values()].map((tab) => {
-      let title = "";
-      let url = "";
-      try {
-        url = tab.page.url();
-        title = url ? tab.page.title() : "";
-      } catch {
-        // page closing
-      }
-      return {
-        id: tab.id,
-        title,
-        url,
-        loading: false,
-        ownerThreadId: tab.ownerThreadId,
-        ownerAgentId: tab.ownerAgentId,
-        canGoBack: false,
-        canGoForward: false,
-      } as BrowserTab;
-    });
+    return [...this.#tabs.values()].map((tab) => this.#publicTab(tab));
+  }
+
+  // Shape publik harus lolos validator beku: ownerBotId (bukan hanya ownerAgentId),
+  // title/url terbatas, loading boolean. Field tambahan (ownerAgentId, canGoBack, ...)
+  // aman: codec memproyeksikan ke kunci yang dikenal.
+  #publicTab(tab: HeadlessTab): BrowserTab {
+    // page.title() di Playwright itu async — memanggilnya sinkron di sini selalu
+    // mengembalikan Promise (bukan string) sehingga title jatuh ke "New tab".
+    // Pakai title/url terakhir yang tercatat saat snapshot/open/navigation.
+    let url = tab.lastUrl;
+    try {
+      const current = tab.page.url();
+      if (typeof current === "string" && current.length > 0) url = current;
+    } catch {
+      // page closing — pakai nilai terakhir yang diketahui
+    }
+    const title = tab.lastTitle.length > 0 ? tab.lastTitle : "New tab";
+    return {
+      id: tab.id,
+      title: title.slice(0, TAB_TITLE_LIMIT),
+      url: typeof url === "string" ? url.slice(0, TAB_URL_LIMIT) : "",
+      loading: false,
+      ownerThreadId: tab.ownerThreadId,
+      ownerAgentId: tab.ownerAgentId,
+      // Nama lama di wire beku; tanpa ini GET /v1/browser/display selalu 500.
+      ownerBotId: tab.ownerAgentId,
+      canGoBack: false,
+      canGoForward: false,
+    } as BrowserTab & { ownerBotId: string | null };
   }
 
   getControlState(): BrowserControlState {
@@ -109,8 +140,18 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
     return { tabs: this.listTabs(), activeTabId: this.#activeTabId };
   }
 
-  toolCanUseTab(_params: DynamicToolCallParams, tabId: string): boolean {
-    return this.#tabs.has(tabId);
+  // Pola desktop BrowserHost.#canUseToolTab: cocokkan thread dulu, lalu agent.
+  // Versi lama hanya `has(tabId)` — bot lain bisa memakai tab siapa pun dan tab-nya
+  // bisa tergusur diam-diam; itu sebab utama model menyerah ke curl.
+  toolCanUseTab(params: DynamicToolCallParams, tabId: string): boolean {
+    const tab = this.#tabs.get(tabId);
+    if (!tab) return false;
+    const ownerAgentId = params.ownerAgentId ?? null;
+    if (tab.ownerThreadId !== null && tab.ownerThreadId === params.threadId)
+      return tab.ownerAgentId === null || tab.ownerAgentId === ownerAgentId;
+    if (tab.ownerAgentId === null) return true;
+    if (tab.ownerAgentId !== ownerAgentId) return false;
+    return true;
   }
 
   beginTakeover(_tabId: string): Effect.Effect<boolean, BrowserOperationError> {
@@ -153,14 +194,18 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
   shareTab(_tabId: string, _target: { agentId: string; threadId: string }): void {}
   unshareThread(_threadId: string): void {}
 
-  agentTab(tabId: string, _agentId: string): { title: string; url: string } | null {
+  agentTab(tabId: string, agentId: string): { title: string; url: string } | null {
     const tab = this.#tabs.get(tabId);
     if (!tab) return null;
+    if (tab.ownerAgentId !== null && tab.ownerAgentId !== agentId) return null;
+    let url = tab.lastUrl;
     try {
-      return { title: tab.page.title(), url: tab.page.url() };
+      const current = tab.page.url();
+      if (typeof current === "string" && current.length > 0) url = current;
     } catch {
       return null;
     }
+    return { title: tab.lastTitle, url };
   }
 
   close(tabId: string): Effect.Effect<void, BrowserOperationError> {
@@ -291,6 +336,8 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
     } catch {
       // ignore
     }
+    tab.lastTitle = title;
+    tab.lastUrl = url;
     return {
       tabId: tab.id,
       revision: tab.revision,
@@ -340,25 +387,119 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
   }
 
   async #openTab(url: string, ownerThreadId: string | null, ownerAgentId: string | null): Promise<HeadlessTab> {
-    if (this.#tabs.size >= this.#maxTabs) {
-      const oldest = this.#tabs.keys().next().value as string | undefined;
-      if (oldest) {
-        await this.#tabs.get(oldest)?.page.close().catch(() => undefined);
-        this.#tabs.delete(oldest);
-      }
-    }
+    if (this.#tabs.size >= this.#maxTabs) await this.#evictFor(ownerAgentId);
     const context = await this.#ensureContext();
     const page = await context.newPage();
-    await page.goto(url, { waitUntil: "load", timeout: 30_000 }).catch(() => undefined);
-    const tab: HeadlessTab = { id: randomUUID(), page, ownerThreadId, ownerAgentId, revision: 0 };
+    const tab: HeadlessTab = {
+      id: randomUUID(),
+      page,
+      ownerThreadId,
+      ownerAgentId,
+      revision: 0,
+      lastUsedAt: Date.now(),
+      dialog: null,
+      lastTitle: "",
+      lastUrl: url,
+    };
+    // Dialog halaman (alert/confirm/prompt): tangkap agar handle_dialog bisa menjawab.
+    // Tanpa handler, Playwright auto-dismiss — situs kehilangan state-nya.
+    page.on("dialog", (dialog: any) => {
+      tab.dialog = {
+        id: randomUUID(),
+        type: String(dialog.type() ?? "alert"),
+        message: String(dialog.message() ?? ""),
+        dialog,
+      };
+    });
     this.#tabs.set(tab.id, tab);
     this.#activeTabId = tab.id;
+    await page.goto(url, { waitUntil: "load", timeout: 30_000 }).catch(() => undefined);
+    tab.lastUsedAt = Date.now();
     this.#emitChange();
     return tab;
   }
 
-  async #runScript(tab: HeadlessTab, source: string, timeoutMs: number): Promise<unknown> {
+  // Eviction aman: hanya tab milik agent yang sama (paling idle), atau tab tanpa
+  // owner. TIDAK PERNAH menutup tab agent lain — itu yang membuat bot saling
+  // mengusir dan akhirnya menyerah ke curl. Bila tidak ada yang boleh digusur,
+  // gagal dengan pesan jelas agar model menutup tabnya sendiri.
+  async #evictFor(ownerAgentId: string | null): Promise<void> {
+    const evictable = [...this.#tabs.values()]
+      .filter((tab) => tab.ownerAgentId === ownerAgentId || tab.ownerAgentId === null)
+      .sort((a, b) => a.lastUsedAt - b.lastUsedAt);
+    const victim = evictable[0];
+    if (!victim)
+      throw new Error(
+        `Browser is at its tab limit (${this.#maxTabs}) and every tab belongs to another agent. Close a tab with close_tab first, or open fewer pages at once.`,
+      );
+    await victim.page.close().catch(() => undefined);
+    this.#tabs.delete(victim.id);
+    if (this.#activeTabId === victim.id) this.#activeTabId = this.#tabs.keys().next().value ?? null;
+  }
+
+  #touch(tab: HeadlessTab): void {
+    tab.lastUsedAt = Date.now();
+  }
+
+  // Self-check startup: launch context sekali supaya log langsung menunjukkan
+  // "browser siap" atau alasan Chromium gagal, bukan kegagalan diam-diam saat tool dipanggil.
+  async ready(): Promise<boolean> {
+    try {
+      await this.#ensureContext();
+      console.error(`[browser] headless Chromium siap (maxTabs=${this.#maxTabs})`);
+      return true;
+    } catch (error) {
+      console.error(
+        `[browser] headless Chromium GAGAL start: ${error instanceof Error ? error.message : String(error)} — tool browser akan gagal sampai ini diperbaiki`,
+      );
+      return false;
+    }
+  }
+
+  // Target untuk run_script: objek {kind,...} seperti skema tool, plus .nth(i).
+  // Deskripsi tool menjanjikan role()/text()/css() dan .nth() — dulu tidak disediakan,
+  // jadi script yang mengikuti dokumentasi selalu gagal di panggilan pertama.
+  #scriptTarget(kind: string, fields: Record<string, unknown>): any {
+    // Builder awal membawa METHOD nth(i); hasil .nth(i) adalah objek polos dengan
+    // field nth ANGKA (yang dibaca #locator). Keduanya tidak boleh satu objek:
+    // method yang menimpa field angka membuat locator selalu jatuh ke 0.
+    const target: Record<string, unknown> = { kind, ...fields };
+    (target as any).nth = (i: number) => ({ kind, ...fields, nth: i });
+    return target;
+  }
+
+  async #runScript(tab: HeadlessTab, source: string, timeoutMs: number): Promise<{ result: unknown; log: string[] }> {
+    const log: string[] = [];
     const helpers: Record<string, (a: any, b?: any, c?: any) => Promise<any>> = {
+      log: async (...values: any[]) => {
+        if (log.length < 100)
+          log.push(
+            values
+              .map((value) => {
+                try {
+                  return typeof value === "string" ? value : JSON.stringify(value) ?? String(value);
+                } catch {
+                  return String(value);
+                }
+              })
+              .join(" ")
+              .slice(0, 8_000),
+          );
+        return undefined;
+      },
+      // role/text/css SINKRON mengembalikan objek target (bukan Promise) agar
+      // `text('Delete').nth(1)` dari dokumentasi bekerja tanpa await perantara.
+      role: ((roleName: any, name?: any) =>
+        this.#scriptTarget("role", { role: String(roleName), ...(name !== undefined ? { name: String(name) } : {}) })) as any,
+      text: ((textValue: any) => this.#scriptTarget("text", { text: String(textValue) })) as any,
+      css: ((selector: any) => this.#scriptTarget("css", { selector: String(selector) })) as any,
+      // step({action, ...fields}) ala dokumentasi: teruskan ke implementasi tool yang sama.
+      step: async (input: any) => {
+        if (!input || typeof input !== "object" || typeof input.action !== "string")
+          throw new Error("step() needs {action, ...fields}.");
+        const { action, ...fields } = input;
+        return this.#runStepAction(tab, String(action), fields, timeoutMs);
+      },
       navigate: async (url: any) => {
         await tab.page.goto(String(url), { waitUntil: "load", timeout: timeoutMs });
         return undefined;
@@ -412,11 +553,75 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
       snapshot: async () => this.#buildSnapshot(tab),
     };
     const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
-    const fn = new AsyncFunction(
-      ...Object.keys(helpers),
-      `"use strict";\n${source}`,
-    );
-    return fn(...Object.values(helpers));
+    const fn = new AsyncFunction(...Object.keys(helpers), `"use strict";\n${source}`);
+    const result = await fn(...Object.values(helpers));
+    return { result: result ?? null, log };
+  }
+
+  // Satu langkah script (snake_case seperti step action) — dipakai helper step().
+  async #runStepAction(tab: HeadlessTab, action: string, fields: Record<string, unknown>, timeoutMs: number): Promise<unknown> {
+    switch (action) {
+      case "navigate": {
+        if (fields.direction === "back") await tab.page.goBack({ timeout: timeoutMs }).catch(() => undefined);
+        else if (fields.direction === "forward") await tab.page.goForward({ timeout: timeoutMs }).catch(() => undefined);
+        else if (fields.direction === "reload") await tab.page.reload({ timeout: timeoutMs }).catch(() => undefined);
+        else if (typeof fields.url === "string") await tab.page.goto(fields.url, { waitUntil: "load", timeout: timeoutMs });
+        return undefined;
+      }
+      case "click":
+        await this.#locator(tab, fields.target).click();
+        return undefined;
+      case "type": {
+        const loc = fields.target ? this.#locator(tab, fields.target) : tab.page;
+        if (fields.mode === "append") await loc.type(String(fields.text ?? ""));
+        else await loc.fill?.(String(fields.text ?? ""));
+        if (fields.submit) await tab.page.keyboard.press("Enter");
+        return undefined;
+      }
+      case "press":
+        if (fields.target) await this.#locator(tab, fields.target).press(String(fields.key ?? ""));
+        else await tab.page.keyboard.press(String(fields.key ?? ""));
+        return undefined;
+      case "hover":
+        await this.#locator(tab, fields.target).hover();
+        return undefined;
+      case "scroll":
+        if (fields.target)
+          await this.#locator(tab, fields.target).evaluate(
+            (el: any, p: any) => {
+              el.scrollTop += p.dy;
+              el.scrollLeft += p.dx;
+            },
+            { dx: Number(fields.deltaX) || 0, dy: Number(fields.deltaY) || 0 },
+          );
+        else await tab.page.mouse.wheel(Number(fields.deltaX) || 0, Number(fields.deltaY) || 0);
+        return undefined;
+      case "select_option":
+        await this.#locator(tab, fields.target).selectOption(fields.values as string[]);
+        return undefined;
+      case "set_checked":
+        await this.#locator(tab, fields.target).setChecked(Boolean(fields.checked));
+        return undefined;
+      case "wait_for": {
+        if (typeof fields.text === "string") await tab.page.getByText(fields.text).first().waitFor({ timeout: timeoutMs });
+        else if (typeof fields.url === "string") await tab.page.waitForURL(fields.url, { timeout: timeoutMs });
+        else if (fields.state === "domcontentloaded") await tab.page.waitForLoadState("domcontentloaded", { timeout: timeoutMs });
+        else await tab.page.waitForLoadState("load", { timeout: timeoutMs });
+        return undefined;
+      }
+      case "evaluate":
+        return typeof fields.expression === "function"
+          ? tab.page.evaluate(fields.expression)
+          : tab.page.evaluate(String(fields.expression ?? ""));
+      case "snapshot":
+        tab.revision += 1;
+        return this.#buildSnapshot(tab);
+      case "sleep":
+        await tab.page.waitForTimeout(Number(fields.ms) || 0);
+        return undefined;
+      default:
+        throw new Error(`Unknown script step action: ${action}`);
+    }
   }
 
   handleDynamicTool(
@@ -432,6 +637,7 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
       const args = call.args as Record<string, unknown>;
       const tabId = typeof args.tabId === "string" ? args.tabId : undefined;
       const tab = tabId ? self.#tabs.get(tabId) : undefined;
+      if (tab) self.#touch(tab);
       const withSnapshot = args.snapshot === true;
       const buildSnapshot = (target: HeadlessTab): Effect.Effect<BrowserSnapshot, BrowserOperationError> =>
         Effect.tryPromise({ try: () => self.#buildSnapshot(target), catch: browserFailure });
@@ -459,6 +665,12 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
         }
         case "snapshot": {
           if (!tab) return failResult(new Error("Browser tab not found."));
+          if (tab.dialog)
+            return failResult(
+              new Error(
+                `A ${tab.dialog.type} dialog is open in this tab: ${JSON.stringify(tab.dialog.message)}. Answer it first with handle_dialog, dialogId ${tab.dialog.id}.`,
+              ),
+            );
           tab.revision += 1;
           return textResult(yield* buildSnapshot(tab));
         }
@@ -571,12 +783,157 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
         case "run_script": {
           if (!tab) return failResult(new Error("Browser tab not found."));
           const timeoutMs = typeof args.timeoutMs === "number" ? args.timeoutMs : 60_000;
-          const result = yield* Effect.tryPromise({
+          const ran = yield* Effect.tryPromise({
             try: () => self.#runScript(tab, String(args.script), timeoutMs),
             catch: browserFailure,
           });
-          const finalSnapshot = args.finalSnapshot ? yield* buildSnapshot(tab) : null;
-          return textResult({ result: result ?? null, ...(finalSnapshot ? { snapshot: finalSnapshot } : {}) });
+          const wantSnapshot = args.finalSnapshot !== false;
+          const finalSnapshot = wantSnapshot ? yield* buildSnapshot(tab) : null;
+          return textResult({
+            result: ran.result,
+            ...(ran.log.length > 0 ? { log: ran.log } : {}),
+            ...(finalSnapshot ? { snapshot: finalSnapshot } : {}),
+          });
+        }
+        case "fill_fields": {
+          if (!tab) return failResult(new Error("Browser tab not found."));
+          // Isi field biasa dari refs snapshot terakhir. Tolak field password/kartu:
+          // itu jalur vault (fill_card/submit_secret), bukan fill teks biasa.
+          const fields = Array.isArray(args.fields) ? args.fields : [];
+          const confirmed: number[] = [];
+          let failedIndex: number | null = null;
+          yield* Effect.tryPromise({
+            try: async () => {
+              for (let i = 0; i < fields.length; i += 1) {
+                const field = fields[i] as { ref?: unknown; text?: unknown };
+                const ref = typeof field.ref === "string" ? field.ref : "";
+                const loc = self.#locator(tab, { kind: "ref", ref });
+                const type = await loc.evaluate((el: any) => String(el.getAttribute("type") || "").toLowerCase()).catch(() => "");
+                if (type === "password") {
+                  failedIndex = i;
+                  throw new Error("fill_fields refuses password fields; use submit_secret or fill_card for secrets.");
+                }
+                await loc.fill(String(field.text ?? ""));
+                confirmed.push(i);
+              }
+            },
+            catch: browserFailure,
+          });
+          if (failedIndex !== null)
+            return textResult({ status: "partial", confirmed, failedIndex, snapshot: yield* buildSnapshot(tab) });
+          return textResult({ status: "completed", confirmed, failedIndex: null, snapshot: yield* buildSnapshot(tab) });
+        }
+        case "drag": {
+          if (!tab) return failResult(new Error("Browser tab not found."));
+          yield* Effect.tryPromise({
+            try: async () => {
+              const from = await self.#locator(tab, args.source).boundingBox().catch(() => null);
+              const to = await self.#locator(tab, args.target).boundingBox().catch(() => null);
+              if (!from || !to) throw new Error("drag target has no bounding box.");
+              const fx = from.x + from.width / 2;
+              const fy = from.y + from.height / 2;
+              const tx = to.x + to.width / 2;
+              const ty = to.y + to.height / 2;
+              await tab.page.mouse.move(fx, fy);
+              await tab.page.mouse.down();
+              await tab.page.mouse.move(tx, ty, { steps: 12 });
+              await tab.page.mouse.up();
+            },
+            catch: browserFailure,
+          });
+          return yield* snapshotOrStatus({ tabId: tab.id, dragged: true });
+        }
+        case "act": {
+          if (!tab) return failResult(new Error("Browser tab not found."));
+          const action = args.action as Record<string, unknown> | undefined;
+          const actType = typeof action?.type === "string" ? action.type : "";
+          yield* Effect.tryPromise({
+            try: async () => {
+              switch (actType) {
+                case "click":
+                  await self.#locator(tab, { kind: "ref", ref: String(action?.ref ?? "") }).click();
+                  break;
+                case "type": {
+                  const loc = self.#locator(tab, { kind: "ref", ref: String(action?.ref ?? "") });
+                  await loc.fill?.(String(action?.text ?? ""));
+                  if (action?.submit) await tab.page.keyboard.press("Enter");
+                  break;
+                }
+                case "key":
+                  await tab.page.keyboard.press(String(action?.key ?? ""));
+                  break;
+                case "scroll":
+                  await tab.page.mouse.wheel(0, Number(action?.deltaY) || 0);
+                  break;
+                case "back":
+                  await tab.page.goBack({ timeout: 30_000 }).catch(() => undefined);
+                  break;
+                case "forward":
+                  await tab.page.goForward({ timeout: 30_000 }).catch(() => undefined);
+                  break;
+                case "reload":
+                  await tab.page.reload({ timeout: 30_000 }).catch(() => undefined);
+                  break;
+                default:
+                  throw new Error(`Unknown legacy browser action: ${actType}`);
+              }
+            },
+            catch: browserFailure,
+          });
+          tab.revision += 1;
+          return textResult(yield* buildSnapshot(tab));
+        }
+        case "handle_dialog": {
+          if (!tab) return failResult(new Error("Browser tab not found."));
+          const dialog = tab.dialog;
+          if (!dialog) return failResult(new Error("No dialog is open in this tab."));
+          if (typeof args.dialogId === "string" && args.dialogId !== dialog.id)
+            return failResult(new Error(`Dialog ${args.dialogId} is not the open dialog (${dialog.id}).`));
+          yield* Effect.tryPromise({
+            try: async () => {
+              if (args.accept === true) await dialog.dialog.accept();
+              else await dialog.dialog.dismiss();
+            },
+            catch: browserFailure,
+          });
+          const answered = args.accept === true ? "accepted" : "dismissed";
+          tab.dialog = null;
+          tab.revision += 1;
+          return textResult({ answered, snapshot: yield* buildSnapshot(tab) });
+        }
+        case "set_environment": {
+          if (!tab) return failResult(new Error("Browser tab not found."));
+          yield* Effect.tryPromise({
+            try: async () => {
+              const width = typeof args.width === "number" ? args.width : undefined;
+              const height = typeof args.height === "number" ? args.height : undefined;
+              if (width !== undefined || height !== undefined) {
+                const current = { width: self.#viewport.width, height: self.#viewport.height };
+                await tab.page.setViewportSize({ width: width ?? current.width, height: height ?? current.height });
+              }
+              if (args.colorScheme === "light" || args.colorScheme === "dark" || args.colorScheme === "system")
+                await tab.page.emulateMedia({ colorScheme: args.colorScheme === "system" ? "no-preference" : args.colorScheme }).catch(() => undefined);
+              if (args.reducedMotion === true)
+                await tab.page.emulateMedia({ reducedMotion: "reduce" }).catch(() => undefined);
+            },
+            catch: browserFailure,
+          });
+          tab.revision += 1;
+          return textResult(yield* buildSnapshot(tab));
+        }
+        case "upload_files": {
+          return failResult(
+            new Error("File upload is not available in the headless browser. Share the file in chat/workspace instead."),
+          );
+        }
+        case "fill_card": {
+          return failResult(
+            new Error("No saved card is available in the headless browser (no vault). Use request_takeover for a sign-in or payment page."),
+          );
+        }
+        case "recording_start":
+        case "recording_stop": {
+          return failResult(new Error("Recording is not available in the headless browser. Use screenshot instead."));
         }
         case "screenshot": {
           if (!tab) return failResult(new Error("Browser tab not found."));
@@ -606,7 +963,7 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
         catch: browserFailure,
       });
       const found = this.listTabs().find((t) => t.id === tab.id);
-      return found ?? ({ id: tab.id, title: "", url, loading: false, ownerThreadId, ownerAgentId } as BrowserTab);
+      return found ?? this.#publicTab(tab);
     });
   }
 
@@ -648,8 +1005,29 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
     });
   }
 
-  capturePreview(tabId: string): Effect.Effect<unknown, BrowserOperationError> {
-    return Effect.succeed({ tabId, image: null });
+  // Preview HARUS lolos validator beku: {dataUrl jpeg base64, width<=960, height<=600}.
+  // Bentuk lama {tabId, image:null} selalu throw di codec (log NAS berulang).
+  // Cara tanpa lib gambar: turunkan viewport sesaat ke ukuran preview, screenshot, pulihkan.
+  capturePreview(tabId: string): Effect.Effect<{ dataUrl: string; width: number; height: number }, BrowserOperationError> {
+    return Effect.tryPromise({
+      try: async () => {
+        const tab = this.#tabs.get(tabId);
+        if (!tab) throw new Error(`Unknown browser tab: ${tabId}`);
+        const previous = { width: this.#viewport.width, height: this.#viewport.height };
+        try {
+          await tab.page.setViewportSize({ width: PREVIEW_WIDTH, height: PREVIEW_HEIGHT }).catch(() => undefined);
+          const buffer = (await tab.page.screenshot({ type: "jpeg", quality: PREVIEW_QUALITY })) as Buffer;
+          return {
+            dataUrl: `data:image/jpeg;base64,${buffer.toString("base64")}`,
+            width: PREVIEW_WIDTH,
+            height: PREVIEW_HEIGHT,
+          };
+        } finally {
+          await tab.page.setViewportSize(previous).catch(() => undefined);
+        }
+      },
+      catch: browserFailure,
+    });
   }
 
   setVisible(_input: { visible: boolean; bounds?: unknown }): Effect.Effect<void, BrowserOperationError> {

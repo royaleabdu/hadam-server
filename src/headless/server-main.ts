@@ -217,8 +217,11 @@ async function buildStack(): Promise<Stack> {
 
   // F1 (opsi B): browser headless nyata (Chromium/Playwright) bila HADAM_HEADLESS_BROWSER on.
   // Default on; set HADAM_HEADLESS_BROWSER=false untuk kembali ke stub (tanpa browser).
+  // HADAM_BROWSER_MAX_TABS mengatur batas tab bersama semua agent (default 8).
   const headlessBrowserEnabled = process.env.HADAM_HEADLESS_BROWSER?.trim().toLowerCase() !== "false";
-  const browser = headlessBrowserEnabled ? new HeadlessBrowserHost({ maxTabs: 2 }) : null;
+  const browserMaxTabs = Number(process.env.HADAM_BROWSER_MAX_TABS) || 8;
+  const browser = headlessBrowserEnabled ? new HeadlessBrowserHost({ maxTabs: browserMaxTabs }) : null;
+  if (browser) void browser.ready();
   const browserDep = (browser ?? makeHeadlessBrowser()) as never;
 
   let headlessLocalSkillTools: LocalSkillTools | undefined;
