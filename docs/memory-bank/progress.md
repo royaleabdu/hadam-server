@@ -1,6 +1,6 @@
 # Progress
 
-> Catatan eksekusi. Diperbarui sampai 2026-12-09 (F-046, sesi 31). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
+> Catatan eksekusi. Diperbarui sampai 2026-12-09 (F-047, sesi 32). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
 
 ## Penyiapan dokumen — 2026-12-04
 - Status: tervalidasi (recon + arsitektur + PRD + design + tech stack + plan)
@@ -337,3 +337,10 @@ gates:
 ## Verifikasi NAS Fase 4 slice 2 — 2026-12-09 (sesi 31)
 - Log container: `HEADLESS_GOOGLE_WORKSPACE_OK` (18 asersi cocok persis lokal; routing broker, injeksi, factory, draft read/send, kartu, draft berubah ditolak).
 - Sisa: hanya bukti visual layanan Google asli via APK. Berikutnya hanya bila diminta: antrean audit lama.
+
+## Antrean audit lama: triase ulang + pengerjaan aman — 2026-12-09 (sesi 32)
+- Status: tervalidasi lokal (NAS pending rebuild); F-047
+- Dikerjakan (`569ee99`): H-02 gate `run_script` env default off (`evaluate` tetap jalan); M-03 backpressure `send()` port desktop (`waitForWritableChannel`, queue 256KB, stall 60dtk); L-02 split `:` pertama; M-04 env menang untuk rotasi key/baseUrl; M-09 guard timeout shutdown 45dtk; L-06 untrack `*.tsbuildinfo`.
+- Ditunda/ditandai di `docs/audit-triage-2026-12-07.md`: H-03 context per-agent (risiko login-sharing F-026), M-08 Docker hardening per-item, M-09 DB child_process. Dilewati: M-11 harness vitest (bukti = e2e loopback). L-05 **sudah tertangani** (`toolCanUseTab` pola desktop) — catatan lama basi.
+- Bukti lokal: `HEADLESS_AUDIT_QUEUE_OK` + regresi browser-tools/login/view + bridge loopback + google-workspace/relay/mcp/batch1 hijau.
+- Sisa: rebuild NAS + verifikasi container. Berikutnya hanya bila diminta.
