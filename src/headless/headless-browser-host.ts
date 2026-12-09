@@ -1299,7 +1299,9 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
         if (!tab) throw new Error(`Unknown browser tab: ${tabId}`);
         const width = options.frameSize?.width ?? self.#viewport.width;
         const height = options.frameSize?.height ?? self.#viewport.height;
-        let sequence = 0;
+        // decodeBrowserViewFrame menolak sequence < 1 — frame pertama WAJIB mulai
+        // dari 1, kalau tidak klien menutup dengan "Invalid browser view frame".
+        let sequence = 1;
         let stopped = false;
         let timer: ReturnType<typeof setInterval> | null = null;
         let inFlight = false;

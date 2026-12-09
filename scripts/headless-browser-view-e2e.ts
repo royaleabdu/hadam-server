@@ -102,16 +102,31 @@ async function main(): Promise<void> {
     check("HANDLES_UPGRADE_STREAM", gateway.handlesUpgrade(new URL(session.streamPath, "http://x.invalid")) === true);
     check("HANDLES_UPGRADE_OTHER_FALSE", gateway.handlesUpgrade(new URL("/v1/agents", "http://x.invalid")) === false);
 
-    // startView mengirim frame JPEG nyata
+    // startView mengirim frame JPEG nyata — dan frame itu HARUS lolos validator
+    // klien yang sama (decodeBrowserViewFrame: sequence>=1, magic OBV1, dimensi>=1).
+    const { encodeBrowserViewFrame, decodeBrowserViewFrame } = await import(
+      "../packages/contracts/src/team-protocol/browser-view-v1"
+    );
     const frames: { sequence: number; width: number; height: number; len: number }[] = [];
     const stop = await Effect.runPromise(
       host.startView(tabId, (frame) => {
-        frames.push({ sequence: frame.sequence, width: frame.width, height: frame.height, len: frame.image.length });
+        const encoded = encodeBrowserViewFrame(frame);
+        const decoded = decodeBrowserViewFrame(encoded);
+        frames.push({
+          sequence: decoded.sequence,
+          width: decoded.width,
+          height: decoded.height,
+          len: decoded.image.length,
+        });
       }),
     );
     await new Promise((resolve) => setTimeout(resolve, 450));
     await Effect.runPromise(stop());
-    check("START_VIEW_FRAMES", frames.length >= 2 && frames[0].len > 1000 && frames[0].width > 0, `frames=${frames.length} len=${frames[0]?.len ?? 0}`);
+    check(
+      "START_VIEW_FRAMES_VALID",
+      frames.length >= 2 && frames[0].len > 1000 && frames[0].width > 0 && frames[0].sequence >= 1,
+      `frames=${frames.length} seq0=${frames[0]?.sequence ?? 0} len=${frames[0]?.len ?? 0}`,
+    );
 
     // dispatchViewInput: klik tombol #go mengubah title
     const goBox = await Effect.runPromise(
