@@ -53,6 +53,9 @@
 | `src/headless/headless-events-services.ts` | Webhook events headless (0.87 Fase 3 slice 1): `HostEventsService` + `WebhookRelay` + `HostEventsRuntime` + domain kustom (`hostWebhookDomain`, file `openbot-webhook-domain-v1.json`); `handleWebhooks` terpasang; diteruskan sebagai `events` ke TeamApiServer |
 | `src/main/webhook-domain.ts` | Domain webhook kustom upstream 0.87: normalize/validasi label+TLD, probe paralel 415/401 (timeout 10s), `PreferenceStore`, URL `https://<domain>/v1/webhooks/<routeId>` |
 | `scripts/headless-087-webhook-domain-e2e.ts` | regresi webhook-domain + events wiring: cap/route/codec, normalize, URL, teks i18n, service check-before-save, relay URL, route, gate |
+| `src/backend/database/server-recap.ts` | recap Your Year upstream 0.87: batch per-member dari proyeksi pesan/channel/usage/routine runs (hidden agents excluded, zoned time, limits kontrak) |
+| `src/main/team-api/route-server-recap.ts` | route `POST /v1/recap`: gate `server-recap-v1`, parse tahun edisi, lalu `agents.getServerRecap(tz, personOf(member), hidden, people)` |
+| `scripts/headless-087-server-recap-e2e.ts` | regresi server-recap: seed DB temp (pesan+usage), readRecaps per-person, hidden excluded, decode round-trip, route loopback 200/400, cap V10 |
 | `scripts/headless-ice-restart-e2e.ts` | regresi ICE headless: re-offer dari API + sinyal `ice-restart`, data mengalir sesudahnya, ICE servers refresh saat `ready` |
 | `scripts/headless-vercel-provider-e2e.ts` | regresi provider Vercel: deskriptor `vercel` + driver Pi + extension gateway (Bearer, tanpa kunci asli) |
 | `scripts/headless-mcp-e2e.ts` | regresi MCP headless: cap `mcp-servers-v1`, list GET 200, save 200 (server baru `id: ""`), list menampilkan server baru; wiring dari builder produksi |

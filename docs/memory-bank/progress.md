@@ -1,6 +1,6 @@
 # Progress
 
-> Catatan eksekusi. Diperbarui sampai 2026-12-09 (F-039, sesi 21). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
+> Catatan eksekusi. Diperbarui sampai 2026-12-09 (F-040, sesi 22). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
 
 ## Penyiapan dokumen — 2026-12-04
 - Status: tervalidasi (recon + arsitektur + PRD + design + tech stack + plan)
@@ -267,3 +267,10 @@ gates:
 - Bukti lokal: `HEADLESS_087_BATCH1_OK`, `HEADLESS_087_BATCH2_OK`, `HEADLESS_087_BATCH3_OK`, `HEADLESS_087_CLAUDE_STEER_OK`, `HEADLESS_087_QUESTION_CARD_OK`, `HEADLESS_087_MOVE_BACK_NAMING_OK`, `HEADLESS_087_WEBHOOK_DOMAIN_OK` (17 asersi); regresi workflow-channels/skills hijau; typecheck contracts + i18n bersih.
 - Keputusan: ref `.openbot-ref` kini v0.87.0 `9282027f8` (detached/clean); protokol tetap V10; tanpa migrasi baru di 0.87.
 - Sisa: rebuild NAS + re-pair APK lalu uji visual (webhook routines + domain kustom). Fase 3 berikutnya menunggu keputusan: server-recap, lalu Google Workspace / WhatsApp API-key / agent-memory-source / email-multi-account (port per slice atau defer tercatat).
+
+## Cherry-pick 0.87 Fase 3 slice 2 (server-recap) — 2026-12-09
+- Status: tervalidasi lokal (NAS pending rebuild + re-pair)
+- Slice (`e289eb7`): **server-recap / Your Year** dari upstream `6854a2146`, server-side saja. Kontrak `ipc-server-recap` (edisi 2026) + kapabilitas `server-recap-v1` append V10 + codecs; backend `database/server-recap.ts` (per-person batch dari proyeksi pesan/channel/usage/routine runs, hidden agents excluded, zoned time); `AgentUsage.readRecaps`; `usage-report-reader` `readServerRecapInWorker` + branch worker `recap`; `AgentService.getServerRecap` (cache batch 15 menit); route `POST /v1/recap`; EN i18n `error.team.serverRecap*`.
+- Headless: `ServerTimezonePreferenceStore` dipasang di admin builder (`admin.timezone`) — recap memakai timezone server yang benar (sebelumnya selalu UTC) dan route host-timezone ikut hidup. `localReaderId` tidak dipasang.
+- Bukti lokal: `HEADLESS_087_SERVER_RECAP_OK` (16 asersi — seed DB temp, hidden excluded, decode round-trip, cap V10, route 200/400); regresi batch1 (delta=102) + workflow-channels hijau; typecheck contracts/i18n + touched tsc bersih.
+- Sisa: rebuild NAS + re-pair APK lalu uji visual kartu Your Year. Fase 3 berikutnya menunggu keputusan: Google Workspace / WhatsApp API-key / `agent-memory-source` / `email-multi-account`.
