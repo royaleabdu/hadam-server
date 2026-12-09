@@ -9,14 +9,16 @@
 // provider-sign-in-relay-v2/provider-account-*-relay*/provider-host-sign-in-v1/
 // provider-accounts-v1 mati di headless: sign-in yang dimulai dari APK harus
 // dijalankan di browser NAS lalu hasilnya direlay balik ke klien.
-// Google Workspace penuh (GoogleTokenBroker + remote broker upstream
-// cd9e8a60a) BUKAN bagian slice ini: relay membuka jalurnya, broker adalah
-// slice terpisah.
+// Google Workspace broker (upstream cd9e8a60a) kini terpasang di slice
+// berikutnya: googleSignIn diteruskan ke McpOAuth dari server-main
+// (centralAuth + teamStore), sehingga 6 MCP server Google memakai client_id
+// OpenBot dan token exchange lewat broker Signal.
 import { join } from "node:path";
 import { createOpenBotLogger } from "@openbot/logging";
 import { translateFor } from "@openbot/i18n";
 import { Effect } from "effect";
 import type { AgentService } from "../backend/agent-service";
+import type { GoogleSignIn } from "../backend/google-mcp-sign-in";
 import { McpOAuth } from "../backend/mcp-oauth-provider";
 import type { BrowserHost } from "../backend/browser-host";
 import { MCP_OAUTH_REDIRECT_URL } from "../main/deep-link-router";
@@ -46,8 +48,10 @@ export async function buildHeadlessMcpOAuth(deps: {
   cipher: SecretCipher;
   /** Override port untuk e2e (hindari bentrok port lokal). */
   redirectPort?: number;
+  /** Google Workspace broker (cd9e8a60a): diinject dari server-main. */
+  googleSignIn?: GoogleSignIn;
 }): Promise<HeadlessMcpOAuth> {
-  const { dataDir, cipher, redirectPort } = deps;
+  const { dataDir, cipher, redirectPort, googleSignIn } = deps;
 
   const mcpOAuthStore = new McpOAuthStore(join(dataDir, MCP_OAUTH_FILE), cipher);
   const mcpOAuthLoadError = await Effect.runPromise(mcpOAuthStore.load());
@@ -97,6 +101,7 @@ export async function buildHeadlessMcpOAuth(deps: {
     openExternal,
     redirectUrl: redirectServer?.redirectUrl ?? MCP_OAUTH_REDIRECT_URL,
     logger: createOpenBotLogger("mcp-oauth"),
+    ...(googleSignIn ? { googleSignIn } : {}),
   });
   mcpOAuthAuthority = mcpOAuth;
 

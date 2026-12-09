@@ -36,6 +36,7 @@ import { buildHeadlessAppsServices } from "./headless-apps-services";
 import { buildHeadlessEventsServices } from "./headless-events-services";
 import { AgentApiKeys } from "../backend/agent-api-keys";
 import { buildHeadlessMcpServices } from "./headless-mcp-services";
+import { googleSignIn } from "../main/google-token-broker";
 import { buildHeadlessSignInRelay, buildHeadlessMcpOAuth } from "./headless-sign-in-relay";
 import { mcpSignInSharedWithOthers } from "../main/team-api/mcp-member-access";
 import { toProviderRuntimeFailure } from "../main/provider-runtime-effects";
@@ -231,7 +232,25 @@ async function buildStack(): Promise<Stack> {
   // Fase 4 slice 1: McpOAuth headless dibangun SEBELUM AgentService agar
   // credentials.mcpOAuth terisi (desktop: application-services.ts:1935).
   // Tanpa ini MCP OAuth (dan relay-nya) mati total di headless.
-  const headlessMcpOAuth = await buildHeadlessMcpOAuth({ dataDir: dir, cipher });
+  // Google Workspace (cd9e8a60a): googleSignIn headless memakai centralAuth +
+  // teamStore yang sama seperti desktop (ingressHostId = identity serverId;
+  // ticket = issueRemoteHostTicket dengan signal abort). McpOAuth kemudian
+  // meng-inject client_id + scopes Google untuk 6 MCP server Workspace dan
+  // me-route token exchange ke broker Signal (/v1/google/oauth/token).
+  const googleHost = {
+    available: () => teamStore.getIdentity() !== null && centralAuth.getState().status === "signed_in",
+    ticket: async (signal: AbortSignal) => {
+      const hostId = teamStore.getIdentity()?.serverId;
+      if (!hostId) return null;
+      return Effect.runPromise(centralAuth.issueRemoteHostTicket(hostId, {}), { signal });
+    },
+  };
+  const headlessGoogleSignIn = googleSignIn(googleHost);
+  const headlessMcpOAuth = await buildHeadlessMcpOAuth({
+    dataDir: dir,
+    cipher,
+    ...(headlessGoogleSignIn ? { googleSignIn: headlessGoogleSignIn } : {}),
+  });
 
   const credentials = {
     apiKey: (provider: string) => providerCredentials.get(provider as never),
