@@ -9,7 +9,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - **Slug:** hadam
 - **Dibuat:** 2026-12-04
 - **Terakhir diperbarui:** 2026-12-09
-- **last_scanned_commit:** 3cc78bd
+- **last_scanned_commit:** c67c2a0
 - **last_scanned_at:** 2026-12-09
 - **Pengelola:** faham-project
 
@@ -39,7 +39,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | `docs/audit-triage-2026-12-07.md` | audit triage | ada | 2026-12-07 | triase audit sesi ses_db08e2343 terhadap HEAD 94e6e3c; antrean fix aman (M-01/M-02/M-05/M-10/M-12/M-14 sebagian SELESAI â€” lihat sesi 6) |
 | `docs/tech-stack.md` | tech stack | ada | 2026-12-04 | |
 | `docs/implementation-plan.md` | plan (arsip historis) | selesai (Langkah 1–8 dieksekusi) | 2026-12-09 | BUKAN antrean kerja aktif; pekerjaan aktif dicatat di progress.md per slice |
-| `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-09 | log eksekusi s/d F-029 (sesi 19) |
+| `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-09 | log eksekusi s/d F-039 (sesi 21) |
 | `docs/memory-bank/architecture.md` | memory-bank | ada | 2026-12-09 | peta file aktual |
 | `replica/recon.md` | recon | ada | 2026-12-04 | |
 | `replica/architecture.md` | architecture | ada | 2026-12-04 | |
@@ -63,7 +63,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | Run | Docker Synology; pairing APK via akun openbot.run; turn OpenCode | verified | 2026-12-04 |
 | Custom LLM | provider custom OpenAI-compatible (env HADAM_CUSTOM_PROVIDER_*) | verified | 2026-12-04 |
 | Browser env | `HADAM_HEADLESS_BROWSER` (default on), `HADAM_BROWSER_MAX_TABS` (default 8), `HADAM_BROWSER_DEBUG=true` untuk log koleksi elemen | verified | 2026-12-09 |
-| Cherry-pick upstream | `.openbot-ref` v0.86.1 (`bbe8b6f`, detached, read-only); diff per file vs ref, port manual satu slice satu commit, bukti lokal sebelum push; JANGAN merge penuh, JANGAN edit migrasi released (append saja) | verified | 2026-12-08 |
+| Cherry-pick upstream | `.openbot-ref` v0.87.0 (`9282027f8`, detached, read-only); diff per file vs ref, port manual satu slice satu commit, bukti lokal sebelum push; JANGAN merge penuh, JANGAN edit migrasi released (append saja) | verified | 2026-12-09 |
 
 ## 3. Keputusan penting
 
@@ -81,6 +81,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | 2026-12-08 | Sumber cherry-pick kini `.openbot-ref` **v0.86.1** (`bbe8b6f`, detached, read-only); C9–C11 + C7/C8 terpasang satu slice satu commit; migrasi 0076 (WhatsApp) sengaja TIDAK dibawa | 0.86 tanpa protokol V11; WhatsApp di luar scope headless server | docs/design-upstream-cherrypick-0.86.md |
 | 2026-12-08 | Provider `vercel` key-only via Pi (gateway `ai-gateway.vercel.sh/v1`); Apps/MCP di-wire penuh (`mcpServers`/`mcpAccess`/`mcpServerOwners`/`mcpSignIns`) | Paritas desktop agar APK bisa list/save/test MCP + pasang plugin katalog | F-023, F-024 |
 | 2026-12-09 | Browser headless diperbaiki berlapis: tool lengkap + shape/preview valid (F-025), jalur login + vault lokal (F-026), live view gateway terpasang (F-027), urutan frame mulai 1 (F-028), launch Chromium terkunci bersama (F-029) | Bot jatuh ke curl dan panel browser 404/invalid karena host headless tidak lengkap; bukti per lapisan di e2e masing-masing | F-025..F-029 |
+| 2026-12-09 | Cherry-pick 0.87 Fase 1–2 selesai (batch1 `3a34b5f`, batch2 `0718c03`, batch3 `18ea540`, steer `c0311e5`, question card `c6f28e4`, move-back+naming `f67f53d`); Fase 3 slice 1 webhook-domain + events wiring (`c67c2a0`) | Satu slice satu commit dengan e2e lokal sebelum push; ref kini v0.87.0 `9282027f8`, protokol tetap V10, tanpa migrasi baru | F-030, F-039 |
 
 ## 4. Kegagalan & solusi
 
@@ -115,8 +116,20 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | F-027 | User belum bisa membuka browser: error `http/404/team_api_error` | String itu format gateway (`team-webrtc-host-peer.ts:896`, code default bila body tanpa `code`). Satu-satunya 404 jalur buka-panel: `route-browser.ts` viewSessions — **`browserView` tidak pernah diteruskan ke `TeamApiServer` di headless** → selalu 404 `browserViewUnavailable`. Host juga tidak menyediakan `startView`/`dispatchViewInput`/`copyViewSelection`/`answerViewDialog` (stub null) | `BrowserViewGateway` desktop dibangun di `server-main` (authenticate via `teamStore.authenticate`) dan diteruskan sebagai `browserView`; host menyediakan keempat operasi nyata (polling screenshot JPEG ~150ms, mouse/keyboard Playwright, selection text, dialog handler F-025). E2E `HEADLESS_BROWSER_VIEW_OK` (10 asersi) + regresi login/tools/mask hijau | resolved | browser/team-api | src/headless/headless-browser-host.ts, src/headless/server-main.ts, scripts/headless-browser-view-e2e.ts | 1x (2026-12-09) |
 | F-028 | Setelah F-027 terpasang: desktop "Invalid browser view frame", APK "the live view of this page failed" | `startView` headless mulai `sequence = 0`; validator klien `decodeBrowserViewFrame` menolak `sequence < 1` → socket ditutup 1000 pada frame pertama. Gateway meng-encode ulang frame (magic OBV1 benar) — hanya sequence host yang salah | Sequence mulai 1; e2e kini round-trip tiap frame host lewat `encodeBrowserViewFrame`→`decodeBrowserViewFrame` (validator klien yang sama). `HEADLESS_BROWSER_VIEW_OK` seq0=1 | resolved | browser-view | src/headless/headless-browser-host.ts, scripts/headless-browser-view-e2e.ts | 1x (2026-12-09) |
 | F-029 | Log NAS: `[browser] GAGAL start: Target page, context or browser has been closed` lalu `siap` sesudahnya | Race `#ensureContext` tanpa penguncian: dua caller bersamaan sama-sama launch, saling menimpa `#browser`/`#context`, yang kalah ditutup saat dipakai | Satu `#launching` promise bersama (`??=` + finally reset); e2e konkuren 4× open bersamaan 4/4 berhasil, nol Target-closed | resolved | browser/headless | src/headless/headless-browser-host.ts, scripts/headless-browser-tools-e2e.ts | 1x (2026-12-09) |
+| F-030 | Cherry-pick 0.87 Fase 1–2: celah lama `agent-turn-retry` + `continuesCutReply` belum ter-port sejak 0.86; batch kecil/medium belum ada | Headless berhenti di 0.86; upstream 0.87 menambah 10 kapabilitas V10 baru; dua fitur lama hanya separuh ter-port | Fase 1 batch1–3 (`3a34b5f`/`0718c03`/`18ea540`): caps delta-item-type/ui-block-health/usage-read-failed-reason/channel-task-starts/inline-file-bodies + turn-retry; CAPTCHA guidance, skill revision, skill-loads, spaced ids, backup keep; channel no-summary-wait, own-chat note, Slack bot-ID. Fase 2 (`c0311e5` steer, `c6f28e4` question card, `f67f53d` move-back+naming): Claude steer semaphore/held, kartu tanpa expiry + closed-question notes, `agent-thread-naming-v1`. E2E `HEADLESS_087_*_OK` per slice | resolved | upstream-0.87 | packages/contracts/src/team-protocol/current.ts, src/backend/claude-client.ts, src/backend/agent-service.ts | 1x (2026-12-09) |
+| F-039 | Webhook routines mati total di headless + tidak ada custom webhook domain | `TeamApiServer` headless tidak pernah menerima opsi `events` → kapabilitas `events-v1`/`webhook-tests-v1`/`webhook-sender-secret-v1`/`webhook-agent-secret-v1` mati; `HostEventsService`/`WebhookRelay`/`HostEventsRuntime` tidak pernah dibangun headless; `AgentService` tanpa `agentApiKeys` → `giveSecretToAgent` selalu invalid | Port `fa853a371`: `webhook-domain-v1` (append V10) + `webhook-domain.ts` (normalize, probe 415/401 paralel 10s, file `openbot-webhook-domain-v1.json`) + hunks `host-events-api/service/inputs`, `webhook-relay` URL domain, `route-events`, gate `team-api-server`. Builder baru `headless-events-services.ts` meniru desktop (`application-services.ts:2977-3023` versi kita + domain 0.87): relay+domain+files+`handleWebhooks`+runtime start; `AgentApiKeys` dipasang ke `AgentService` (`registerSaved`/`syncVault`/`onChanged`). EN i18n error.backend.webhookDomain* + routine.webhook.domain*. E2E `HEADLESS_087_WEBHOOK_DOMAIN_OK` (17 asersi) + regresi batch1/workflow-channels | resolved | webhook/events | src/headless/headless-events-services.ts, src/main/webhook-domain.ts, src/main/host-events-service.ts | 1x (2026-12-09) |
 
 ## 5. Catatan sesi
+
+### 2026-12-09 - sesi (21) — Cherry-pick 0.87 Fase 3 slice 1: webhook-domain + events wiring
+- Commit runtime: `c67c2a0`. HEAD `c67c2a0` == `origin/main` (docs sesi ini menyusul sebagai commit terpisah).
+- Temuan slice: headless **tidak pernah** memasang `events` ke `TeamApiServer` — webhook routines mati total, bukan hanya domainnya. Dependensi semua ada (`HostEventsService`, `WebhookRelay`, `HostEventsRuntime`, `webhook-event-files`, `signal-ingress` dari Slice C, `WorkflowsHandle.receiveWebhook`, `centralAuth.registerWebhookRoute`).
+- Port `fa853a371` (server-side saja; renderer/preload/i18n non-en/locales dilewati): kontrak `webhook-domain-v1` append V10 + codecs + registry; `WebhookDomainSettings` di `ipc-events` + endpoint `events:get/set-webhook-domain`; `webhook-domain.ts` (normalize label/TLD, privat ditolak, probe paralel 415=`text/plain` + 401=`application/json`, timeout 10s, `PreferenceStore`); hunks domain di `host-events-api/service/inputs`, `webhook-relay` (URL dari domain bila diset), `route-events`, gate kapabilitas.
+- Scope dijaga: `removed()`/`connectAgain()` dari ref **tidak** ikut (commit host-removal lain). `domain` di `WebhookRelayOptions` dibuat opsional (`?:`) agar konstruksi desktop lama tidak pecah — perilaku sama saat tidak diset.
+- Builder `headless-events-services.ts` meniru desktop 0.85 kita (`application-services.ts:2977-3023`) + domain: `hostWebhookDomain` dengan `fetch` global (headless tanpa Electron `net.fetch`; `credentials:"omit"`, `cache:"no-store"`), `ensureHost` cek `hostSiteCredential` lalu gagal jujur (registrasi host penuh ada di `ensureRegistered`/`publishLoop`), principal dari `centralAuth.getState()`. Runtime di-start agar `syncRoutes` terjadwal ulang; `openbot-webhook-domain-v1.json` + `webhook-events/` di dataDir.
+- `AgentApiKeys` dipasang di `server-main` sebelum `AgentService` (pola desktop: `registerSaved` + `syncVault().ignore` + `vault.onChanged`) — prasyarat `giveSecretToAgent`. `events` diteruskan ke `TeamApiServer`; `stop()` di shutdown.
+- Bukti lokal: `HEADLESS_087_WEBHOOK_DOMAIN_OK` (17 asersi: cap/route/codec, normalize valid/invalid, URL, teks i18n, service check-before-save, relay URL, route, gate, wiring) + regresi `HEADLESS_087_BATCH1_OK` (delta=101) + `HEADLESS_WORKFLOW_CHANNELS_OK`; typecheck contracts + i18n bersih; touched tsc 5 hit lama di `server-main` (bukan baris baru).
+- Sisa: rebuild NAS + uji visual (routine webhook di APK; set domain kustom lewat UI desktop/APK setelah re-pair — kapabilitas baru). Fase 3 berikutnya: server-recap (slice 2 disarankan) atau keputusan port/defer per fitur (Google Workspace, WhatsApp API-key, agent-memory-source, email-multi-account).
 
 ### 2026-12-09 - sesi (20) — Sinkronisasi memori/docs sebelum cherry-pick berikutnya
 - Atas instruksi user: "oke, update @hadam dan dokumen2 karena setelah ini kita akan melakukan update cherry pick".

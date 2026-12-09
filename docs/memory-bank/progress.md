@@ -1,6 +1,6 @@
 # Progress
 
-> Catatan eksekusi. Diperbarui sampai 2026-12-09 (F-029, sesi 19). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
+> Catatan eksekusi. Diperbarui sampai 2026-12-09 (F-039, sesi 21). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
 
 ## Penyiapan dokumen — 2026-12-04
 - Status: tervalidasi (recon + arsitektur + PRD + design + tech stack + plan)
@@ -254,3 +254,16 @@ gates:
 - Perbaikan: satu `#launching` promise bersama (`??=` + `finally` reset) — semua caller berbagi launch yang sama. `ready()` kini hanya mencatat GAGAL bila launch bersama memang gagal.
 - Bukti lokal: e2e tools ditambah blok konkuren — 4× `open` bersamaan di host baru: `CONCURRENT_OPEN_ALL_SUCCEED ok=true ok=4/4` (sebelum perbaikan pola ini menghasilkan Target-closed); regresi tools penuh tetap hijau; typecheck bersih.
 - Sisa: rebuild NAS; log startup seharusnya kini hanya satu baris `[browser] headless Chromium siap`.
+
+## Cherry-pick 0.87 Fase 1–2 + Fase 3 slice 1 (webhook-domain) — 2026-12-09
+- Status: tervalidasi lokal (NAS pending rebuild + re-pair)
+- Fase 1 batch 1 (`3a34b5f`): kapabilitas V10 kecil (delta item type, ui-block health, usage read-failed reason, channel task starts, inline file bodies) + celah lama `agent-turn-retry`.
+- Fase 1 batch 2 (`0718c03`): CAPTCHA self-solve, skill revision tell, ACP skill-load counting, model id berspasi, backup model tetap.
+- Fase 1 batch 3 (`18ea540`): channel turn tanpa tunggu summary, channel note ke chat sendiri, Slack bot-ID mention.
+- Fase 2 slice 1 (`c0311e5`): Claude steer — pesan ke Claude sibuk tidak menghentikan tool jalan (semaphore, held steers, background subagents, `continuesCutReply`).
+- Fase 2 slice 2 (`c6f28e4`): question card tidak expire 10 menit; closed-question notes end-to-end.
+- Fase 2 slice 3 (`f67f53d`): move-back ke model saat provider me-list lagi + thread naming oleh model (`agent-thread-naming-v1`).
+- Fase 3 slice 1 (`c67c2a0`): **webhook-domain** (`fa853a371`) + wiring events headless yang sebelumnya tidak ada sama sekali. Kontrak `webhook-domain-v1` append V10; `webhook-domain.ts` (normalize, probe paralel 415/401 timeout 10s, file `openbot-webhook-domain-v1.json`); hunks di `host-events-api/service/inputs`, `webhook-relay`, `route-events`, gate `team-api-server`; builder baru `headless-events-services.ts`; `AgentApiKeys` dipasang ke `AgentService`. `removed()`/`connectAgain()` dari ref sengaja **tidak** ikut (commit host-removal lain).
+- Bukti lokal: `HEADLESS_087_BATCH1_OK`, `HEADLESS_087_BATCH2_OK`, `HEADLESS_087_BATCH3_OK`, `HEADLESS_087_CLAUDE_STEER_OK`, `HEADLESS_087_QUESTION_CARD_OK`, `HEADLESS_087_MOVE_BACK_NAMING_OK`, `HEADLESS_087_WEBHOOK_DOMAIN_OK` (17 asersi); regresi workflow-channels/skills hijau; typecheck contracts + i18n bersih.
+- Keputusan: ref `.openbot-ref` kini v0.87.0 `9282027f8` (detached/clean); protokol tetap V10; tanpa migrasi baru di 0.87.
+- Sisa: rebuild NAS + re-pair APK lalu uji visual (webhook routines + domain kustom). Fase 3 berikutnya menunggu keputusan: server-recap, lalu Google Workspace / WhatsApp API-key / agent-memory-source / email-multi-account (port per slice atau defer tercatat).
