@@ -9,7 +9,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - **Slug:** hadam
 - **Dibuat:** 2026-12-04
 - **Terakhir diperbarui:** 2026-12-09
-- **last_scanned_commit:** 569ee99
+- **last_scanned_commit:** 137d60c
 - **last_scanned_at:** 2026-12-09
 - **Pengelola:** faham-project
 
@@ -39,7 +39,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | `docs/audit-triage-2026-12-07.md` | audit triage | ada | 2026-12-09 | triase audit sesi ses_db08e2343 terhadap HEAD 94e6e3c; antrean fix aman (M-01/M-02/M-05/M-10/M-12/M-14 sebagian SELESAI â€” lihat sesi 6); triase ulang sesi 32: H-02/M-03/L-02/M-04(rotasi)/M-09(guard)/L-06 SELESAI, H-03/M-08 ditunda, M-11 dilewati, L-05 sudah tertangani |
 | `docs/tech-stack.md` | tech stack | ada | 2026-12-04 | |
 | `docs/implementation-plan.md` | plan (arsip historis) | selesai (Langkah 1–8 dieksekusi) | 2026-12-09 | BUKAN antrean kerja aktif; pekerjaan aktif dicatat di progress.md per slice |
-| `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-09 | log eksekusi s/d F-047 (sesi 32) |
+| `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-09 | log eksekusi s/d F-047 (sesi 33) |
 | `docs/memory-bank/architecture.md` | memory-bank | ada | 2026-12-09 | peta file aktual |
 | `replica/recon.md` | recon | ada | 2026-12-04 | |
 | `replica/architecture.md` | architecture | ada | 2026-12-04 | |
@@ -172,6 +172,11 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - Bukti lokal: `HEADLESS_AUDIT_QUEUE_OK` (H-02 default ditolak + `evaluate` jalan + on→`result=42`; M-03 unknown-peer ditolak + disiplin drain di sumber; L-02/M-04/M-09/L-06 sumber) + regresi browser-tools (env on), browser-login, browser-view, bridge-loopback, google-workspace, sign-in-relay, mcp, batch1 (delta=108); tsc terfilter bersih untuk file slice (noise electron/`connectionId` lama di bridge bukan dari slice ini — baris 413/414 lama).
 - Jebakan: field privat `#hosts`/`#requireClient` tidak bisa diakses dari e2e luar kelas — asersi M-03 perilaku lewat jalur publik (`send` ke peer tak dikenal ditolak) + disiplin sumber; drain nyata dibuktikan pola yang sama dengan desktop. `Effect.fn` send kini `yield* Effect.promise(...)` per frame.
 - Sisa: rebuild NAS + verifikasi container (`headless-audit-queue-e2e.ts` + browser-tools dengan env bila perlu). Berikutnya hanya bila diminta: H-03/M-08 atau antrean audit lain.
+
+### 2026-12-09 - sesi (33) — Verifikasi NAS antrean audit (sesi 32) + fix e2e L-06 container
+- Log container owner (setelah fix `137d60c` + rebuild): `HEADLESS_AUDIT_QUEUE_OK` penuh — `H02_RUN_SCRIPT_REFUSED_DEFAULT_OFF`, `H02_EVALUATE_STILL_WORKS`, `H02_RUN_SCRIPT_ALLOWED_WHEN_ON`, M-03/L-02/M-04/M-09 ok, `L06_TSBUILDINFO_IGNORED ok=true (skipped: no .gitignore in container image)`.
+- Kegagalan pertama `ENOENT /app/.gitignore` bukan salah direktori: image Docker tidak menyalin `.gitignore` (hanya `package.json`/`packages`/`tsconfig*`/`src`/`scripts`/`resources`). Fix `137d60c`: asersi L-06 dilewati eksplisit di container; di host kerja diverifikasi via `git ls-files` (tidak ada `*.tsbuildinfo` ter-track) + `git check-ignore`.
+- Status sesi 32 kini: tervalidasi lokal + NAS container (F-047). Item ditunda (H-03/M-08/M-09-DB) tetap hanya bila diminta.
 
 ### 2026-12-09 - sesi (27) — Cherry-pick 0.87 Fase 3 slice 6: WhatsApp API-key agent connector + every-message
 - Commit runtime: `a4c30dd`. HEAD `a4c30dd` == `origin/main` (docs sesi ini menyusul sebagai commit terpisah).
