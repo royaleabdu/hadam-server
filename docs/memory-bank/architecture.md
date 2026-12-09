@@ -56,6 +56,9 @@
 | `src/backend/database/server-recap.ts` | recap Your Year upstream 0.87: batch per-member dari proyeksi pesan/channel/usage/routine runs (hidden agents excluded, zoned time, limits kontrak) |
 | `src/main/team-api/route-server-recap.ts` | route `POST /v1/recap`: gate `server-recap-v1`, parse tahun edisi, lalu `agents.getServerRecap(tz, personOf(member), hidden, people)` |
 | `scripts/headless-087-server-recap-e2e.ts` | regresi server-recap: seed DB temp (pesan+usage), readRecaps per-person, hidden excluded, decode round-trip, route loopback 200/400, cap V10 |
+| `src/backend/agent/external-memory.ts` | dispatch tool memori ke app eksternal (Hindsight/Mem0 via MCP row): hanya `remember`/`search_memories`, redacted, abort-aware, signed-out gagal jujur |
+| `src/main/agent-host-settings.ts` | host settings per-agent headless (0.87 Fase 3 slice 3): + `read/updateMemorySource`, cleanup row memori, `MemorySourceAccountError` |
+| `scripts/headless-087-memory-source-e2e.ts` | regresi agent-memory-source: cap V10, admin.agentHost dari builder, read/update off/openbot, tolak app tanpa sign-in, external dispatch fake servers |
 | `scripts/headless-ice-restart-e2e.ts` | regresi ICE headless: re-offer dari API + sinyal `ice-restart`, data mengalir sesudahnya, ICE servers refresh saat `ready` |
 | `scripts/headless-vercel-provider-e2e.ts` | regresi provider Vercel: deskriptor `vercel` + driver Pi + extension gateway (Bearer, tanpa kunci asli) |
 | `scripts/headless-mcp-e2e.ts` | regresi MCP headless: cap `mcp-servers-v1`, list GET 200, save 200 (server baru `id: ""`), list menampilkan server baru; wiring dari builder produksi |

@@ -1,6 +1,6 @@
 # Progress
 
-> Catatan eksekusi. Diperbarui sampai 2026-12-09 (F-040, sesi 22). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
+> Catatan eksekusi. Diperbarui sampai 2026-12-09 (F-041, sesi 23). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
 
 ## Penyiapan dokumen — 2026-12-04
 - Status: tervalidasi (recon + arsitektur + PRD + design + tech stack + plan)
@@ -274,3 +274,10 @@ gates:
 - Headless: `ServerTimezonePreferenceStore` dipasang di admin builder (`admin.timezone`) — recap memakai timezone server yang benar (sebelumnya selalu UTC) dan route host-timezone ikut hidup. `localReaderId` tidak dipasang.
 - Bukti lokal: `HEADLESS_087_SERVER_RECAP_OK` (16 asersi — seed DB temp, hidden excluded, decode round-trip, cap V10, route 200/400); regresi batch1 (delta=102) + workflow-channels hijau; typecheck contracts/i18n + touched tsc bersih.
 - Sisa: rebuild NAS + re-pair APK lalu uji visual kartu Your Year. Fase 3 berikutnya menunggu keputusan: Google Workspace / WhatsApp API-key / `agent-memory-source` / `email-multi-account`.
+
+## Cherry-pick 0.87 Fase 3 slice 3 (agent-memory-source) — 2026-12-09
+- Status: tervalidasi lokal (NAS pending rebuild + re-pair)
+- Slice (`8374f70`): **agent-memory-source** dari upstream `20951b249`, server-side saja. Kontrak `ipc-agent-memory-source` (choices openbot/off/hindsight/mem0) + kapabilitas `agent-memory-source-v1` append V10 + codecs; `AgentHostSettings.read/updateMemorySource` + `MemorySourceAccountError`; `external-memory.ts` (dispatch `remember`/`search_memories` ke row MCP app, redact + abort); persist `memorySource` di `agent-store`; cleanup row di `deleteAgent`; flip choice-aware di developer-instructions/memory-review/thread-lifecycle; `route-mcp` kunci row memori untuk admin saja.
+- Temuan: headless tidak pernah membangun `createAgentHostSettings` — semua kapabilitas host-settings mati. Kini builder membangunnya nyata (BusyMessageMode + AgentDefaults stores) bila `mcpAccess` dipasang; `server-main` memasang setelah MCP services (pola desktop).
+- Bukti lokal: `HEADLESS_087_MEMORY_SOURCE_OK` (15 asersi — cap V10, read openbot, update mem0 tanpa sign-in ditolak 400, off, openbot aktif lagi, external dispatch memanggil app + signed-out gagal); regresi batch1 (delta=103), server-recap, providers, workflow-channels hijau; typecheck contracts/i18n bersih.
+- Sisa: rebuild NAS + re-pair APK lalu uji visual (select Memory di APK). Fase 3 berikutnya menunggu keputusan: WhatsApp API-key / `email-multi-account`; Google Workspace **defer** (butuh `SignInRelayHost`).
