@@ -59,6 +59,9 @@
 | `src/backend/agent/external-memory.ts` | dispatch tool memori ke app eksternal (Hindsight/Mem0 via MCP row): hanya `remember`/`search_memories`, redacted, abort-aware, signed-out gagal jujur |
 | `src/main/agent-host-settings.ts` | host settings per-agent headless (0.87 Fase 3 slice 3): + `read/updateMemorySource`, cleanup row memori, `MemorySourceAccountError` |
 | `scripts/headless-087-memory-source-e2e.ts` | regresi agent-memory-source: cap V10, admin.agentHost dari builder, read/update off/openbot, tolak app tanpa sign-in, external dispatch fake servers |
+| `src/main/email/email-service.ts` | email service upstream (dipakai headless 0.87 Fase 3 slice 4): + `defaultAccountId()` fallback akun pertama, overview `defaultAccountId`, addAccount limit/duplicate via store, remove reset default |
+| `src/main/team-api/email-single-mailbox.ts` | filtering single-mailbox untuk client tanpa `email-multi-account-v1`: overview/templates/sync hanya akun default |
+| `scripts/headless-087-email-multi-account-e2e.ts` | regresi email-multi-account: cap V10, store refusal, overview default, apply default, single-mailbox filtering, route loopback |
 | `scripts/headless-ice-restart-e2e.ts` | regresi ICE headless: re-offer dari API + sinyal `ice-restart`, data mengalir sesudahnya, ICE servers refresh saat `ready` |
 | `scripts/headless-vercel-provider-e2e.ts` | regresi provider Vercel: deskriptor `vercel` + driver Pi + extension gateway (Bearer, tanpa kunci asli) |
 | `scripts/headless-mcp-e2e.ts` | regresi MCP headless: cap `mcp-servers-v1`, list GET 200, save 200 (server baru `id: ""`), list menampilkan server baru; wiring dari builder produksi |

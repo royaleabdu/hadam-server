@@ -1,6 +1,6 @@
 # Progress
 
-> Catatan eksekusi. Diperbarui sampai 2026-12-09 (F-041, sesi 23). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
+> Catatan eksekusi. Diperbarui sampai 2026-12-09 (F-042, sesi 24). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
 
 ## Penyiapan dokumen — 2026-12-04
 - Status: tervalidasi (recon + arsitektur + PRD + design + tech stack + plan)
@@ -281,3 +281,10 @@ gates:
 - Temuan: headless tidak pernah membangun `createAgentHostSettings` — semua kapabilitas host-settings mati. Kini builder membangunnya nyata (BusyMessageMode + AgentDefaults stores) bila `mcpAccess` dipasang; `server-main` memasang setelah MCP services (pola desktop).
 - Bukti lokal: `HEADLESS_087_MEMORY_SOURCE_OK` (15 asersi — cap V10, read openbot, update mem0 tanpa sign-in ditolak 400, off, openbot aktif lagi, external dispatch memanggil app + signed-out gagal); regresi batch1 (delta=103), server-recap, providers, workflow-channels hijau; typecheck contracts/i18n bersih.
 - Sisa: rebuild NAS + re-pair APK lalu uji visual (select Memory di APK). Fase 3 berikutnya menunggu keputusan: WhatsApp API-key / `email-multi-account`; Google Workspace **defer** (butuh `SignInRelayHost`).
+
+## Cherry-pick 0.87 Fase 3 slice 4 (email-multi-account + wiring email headless) — 2026-12-09
+- Status: tervalidasi lokal (NAS pending rebuild + re-pair)
+- Slice (`e273a65`): **email-multi-account** dari upstream `4291ba43f`, server-side saja. Kontrak (limit 10, error `limit`, `defaultAccountId` di overview, change kind `default-account`) + kapabilitas `email-multi-account-v1` append V10; `email-account-store` refusal duplicate/limit di dalam write lock; `email-preferences` `defaultAccountId`; `email-service` default-account logic; `email-single-mailbox.ts` filtering (overview/templates/sync); `route-email` admin-gate `default-account`; `team-api-server` gating cap + event filter.
+- Temuan: email headless tidak pernah terpasang sama sekali — semua kapabilitas `email-*` mati. Kini `server-main` membangun `createEmailService` nyata (cipher headless, `notifyEmail*`, `generateWorkflowText`, `mailbox.draftFile`/`discardDraft`), meneruskan `email`, `start()` + `dispose()` shutdown (pola desktop).
+- Bukti lokal: `HEADLESS_087_EMAIL_MULTI_ACCOUNT_OK` (26 asersi — cap V10, store refusal duplicate/limit, overview default, apply default + missing, single-mailbox filtering, route loopback cap/no-cap); regresi batch1 (delta=104), server-recap, memory-source, workflow-channels, providers hijau; typecheck contracts/i18n bersih.
+- Sisa: rebuild NAS + re-pair APK lalu uji visual (halaman Email: tambah 2 mailbox, set default, client lama hanya lihat default). Fase 3 berikutnya menunggu keputusan: `email-signature-cards`/`email-domain-rules` (slice terpisah) atau WhatsApp API-key; Google Workspace tetap **defer** (butuh `SignInRelayHost`).
