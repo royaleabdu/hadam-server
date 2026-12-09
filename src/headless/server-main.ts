@@ -36,6 +36,7 @@ import { buildHeadlessAppsServices } from "./headless-apps-services";
 import { buildHeadlessEventsServices } from "./headless-events-services";
 import { AgentApiKeys } from "../backend/agent-api-keys";
 import { buildHeadlessMcpServices } from "./headless-mcp-services";
+import { buildHeadlessSignInRelay, buildHeadlessMcpOAuth } from "./headless-sign-in-relay";
 import { mcpSignInSharedWithOthers } from "../main/team-api/mcp-member-access";
 import { toProviderRuntimeFailure } from "../main/provider-runtime-effects";
 import type { LocalSkillTools } from "../backend/agent/skill-tools";
@@ -127,6 +128,8 @@ interface Stack {
   mcp: import("./headless-mcp-services").HeadlessMcpServices;
   events: import("./headless-events-services").HeadlessEventsServices;
   email: ReturnType<typeof createEmailService>;
+  signInRelay: import("./headless-sign-in-relay").HeadlessSignInRelay | undefined;
+  mcpOAuth: import("./headless-sign-in-relay").HeadlessMcpOAuth;
 }
 
 async function fetchCustomModels(baseUrl: string, apiKey: string | null): Promise<{ id: string; name: string }[]> {
@@ -225,10 +228,17 @@ async function buildStack(): Promise<Stack> {
   await Effect.runPromise(agentApiKeys.syncVault().pipe(Effect.ignore));
   vault.onChanged(() => void Effect.runPromise(agentApiKeys.syncVault().pipe(Effect.ignore)));
 
+  // Fase 4 slice 1: McpOAuth headless dibangun SEBELUM AgentService agar
+  // credentials.mcpOAuth terisi (desktop: application-services.ts:1935).
+  // Tanpa ini MCP OAuth (dan relay-nya) mati total di headless.
+  const headlessMcpOAuth = await buildHeadlessMcpOAuth({ dataDir: dir, cipher });
+
   const credentials = {
     apiKey: (provider: string) => providerCredentials.get(provider as never),
     customProviders: () => customProviders.configs(),
     mcpServers: () => [],
+    mcpOAuth: headlessMcpOAuth.mcpOAuth,
+    mcpOAuthProxySettings: headlessMcpOAuth.mcpOAuthProxySettings,
   };
 
   // Headless server runs unattended in Docker; auto-approve tool/permission
@@ -396,8 +406,19 @@ async function buildStack(): Promise<Stack> {
   });
   // MCP parity: tanpa mcpServers/mcpAccess/mcpSignIns, kapabilitas MCP mati di
   // headless dan APK tidak bisa list/save/test MCP server (ratusan plugin katalog
-  // tidak bisa dipasang dari APK). Sign-in relay tetap slice terpisah.
+  // tidak bisa dipasang dari APK).
   const mcpServices = await buildHeadlessMcpServices({ services: agents, browser: browserDep, dataDir: dir });
+  // Fase 4 slice 1: SignInRelayHost headless. Tanpa ini seluruh kapabilitas
+  // sign-in-relay*/provider-account-relay*/provider-host-sign-in-v1/
+  // provider-accounts-v1 mati di headless (start dari APK tidak pernah
+  // mencapai browser NAS). Instance mcpSignIns yang sama dipakai relay.
+  const signInRelay = buildHeadlessSignInRelay({
+    services: agents,
+    browser: browserDep,
+    mcpSignIns: mcpServices.mcpSignIns,
+    mcpOAuth: headlessMcpOAuth.mcpOAuth,
+    teamStore,
+  });
   // 0.87 Fase 3 slice 3: AgentHostSettings butuh McpAccessControl (meniru desktop:
   // createAgentHostSettings dipanggil sesudah mcpAccess dibangun) — admin builder
   // dipanggil ulang dengan mcpAccess agar agentHost terpasang. Tanpa ini kapabilitas
@@ -478,6 +499,11 @@ async function buildStack(): Promise<Stack> {
     mcpServerOwners: mcpServices.mcpServerOwners as never,
     mcpAccess: mcpServices.mcpAccess as never,
     mcpSignIns: mcpServices.mcpSignIns as never,
+    // Fase 4 slice 1: relay + provider sign-in host. Tanpa ini kapabilitas
+    // sign-in-relay-v1 dkk. tidak teriklankan (gate di team-api-server).
+    signInRelay: signInRelay.signInRelay as never,
+    providerHostSignIns: signInRelay.providerHostSignIns as never,
+    providerAccounts: signInRelay.providerAccounts as never,
     workflows: workflows as never,
     events: eventsServices.events as never,
     // 0.87 Fase 3 slice 4: tanpa ini kapabilitas email-v1/email-multi-account-v1
@@ -487,7 +513,7 @@ async function buildStack(): Promise<Stack> {
     appVersion: VERSION,
   });
   const localApiPort = await Effect.runPromise(api.start());
-  return { centralAuth, teamStore, api, localApiPort, identity, browser, browserView, workflows, providerRuntimes, apps: appsServices, mcp: mcpServices, events: eventsServices, email };
+  return { centralAuth, teamStore, api, localApiPort, identity, browser, browserView, workflows, providerRuntimes, apps: appsServices, mcp: mcpServices, events: eventsServices, email, signInRelay, mcpOAuth: headlessMcpOAuth };
 }
 
 async function ensureRegistered(stack: Stack): Promise<void> {
@@ -623,6 +649,8 @@ async function main(): Promise<void> {
     tasks.push(Effect.runPromise(stack.providerRuntimes.stop()));
     tasks.push(stack.apps.stop());
     tasks.push(stack.mcp.close());
+    if (stack.signInRelay) tasks.push(stack.signInRelay.close());
+    tasks.push(stack.mcpOAuth.close());
     tasks.push(stack.events.stop());
     tasks.push(stack.email.dispose());
     void Promise.allSettled(tasks).finally(() => process.exit(0));

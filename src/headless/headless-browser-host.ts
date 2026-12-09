@@ -58,6 +58,8 @@ interface HeadlessTab {
   dialog: HeadlessDialog | null;
   lastTitle: string;
   lastUrl: string;
+  /** Sesi privat Playwright; tab privat desktop memperoleh partisi tersendiri. */
+  privateContext?: any;
 }
 
 export interface HeadlessBrowserOptions {
@@ -231,9 +233,14 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
         const tab = this.#tabs.get(tabId);
         if (tab) {
           await tab.page.close().catch(() => undefined);
+          const privateContext = tab.privateContext;
           this.#tabs.delete(tabId);
           if (this.#activeTabId === tabId) this.#activeTabId = this.#tabs.keys().next().value ?? null;
           this.#emitChange();
+          // Konteks privat hanya dipakai tab ini; tutup setelah tab terakhir
+          // dalam konteks itu pergi (semantik partisi desktop).
+          if (privateContext && ![...this.#tabs.values()].some((entry) => entry.privateContext === privateContext))
+            await privateContext.close().catch(() => undefined);
         }
       },
       catch: browserFailure,
@@ -403,9 +410,14 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
     return nth > 0 ? locator.nth(nth) : locator.first();
   }
 
-  async #openTab(url: string, ownerThreadId: string | null, ownerAgentId: string | null): Promise<HeadlessTab> {
+  async #openTab(
+    url: string,
+    ownerThreadId: string | null,
+    ownerAgentId: string | null,
+    privateContext?: any,
+  ): Promise<HeadlessTab> {
     if (this.#tabs.size >= this.#maxTabs) await this.#evictFor(ownerAgentId);
-    const context = await this.#ensureContext();
+    const context = privateContext ?? (await this.#ensureContext());
     const page = await context.newPage();
     const tab: HeadlessTab = {
       id: randomUUID(),
@@ -417,6 +429,7 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
       dialog: null,
       lastTitle: "",
       lastUrl: url,
+      ...(privateContext ? { privateContext } : {}),
     };
     // Dialog halaman (alert/confirm/prompt): tangkap agar handle_dialog bisa menjawab.
     // Tanpa handler, Playwright auto-dismiss — situs kehilangan state-nya.
@@ -1051,8 +1064,31 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
     return Effect.void;
   }
 
-  isPrivate(_tabId: string): boolean {
-    return false;
+  // Tab privat meniru desktop: partisi/konten terisolasi per panggilan
+  // openPrivate. Playwright memakai BrowserContext baru yang tidak berbagi
+  // storage/cookie dengan konteks utama atau tab privat lain.
+  openPrivate(url: string): Effect.Effect<BrowserTab, BrowserOperationError> {
+    return Effect.tryPromise({
+      try: async () => {
+        const context = await this.#ensureContext();
+        const browser = typeof context.browser === "function" ? context.browser() : this.#browser;
+        if (!browser) throw new Error("Headless browser is not ready.");
+        const privateContext = await browser.newContext({ viewport: this.#viewport });
+        const tab = await this.#openTab(url, null, null, privateContext);
+        return this.listTabs().find((entry) => entry.id === tab.id) ?? this.#publicTab(tab);
+      },
+      catch: browserFailure,
+    });
+  }
+
+  isPrivate(tabId: string): boolean {
+    return Boolean(this.#tabs.get(tabId)?.privateContext);
+  }
+
+  privateTab(tabId: string): string | null {
+    const privateContext = this.#tabs.get(tabId)?.privateContext;
+    if (!privateContext) return null;
+    return [...this.#tabs.values()].findLast((tab) => tab.privateContext === privateContext)?.id ?? null;
   }
 
   takeUserControl(_tabId: string, _holder: unknown): Effect.Effect<void, BrowserOperationError> {

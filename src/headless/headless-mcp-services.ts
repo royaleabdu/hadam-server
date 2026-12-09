@@ -3,8 +3,8 @@
 // (application-services.ts). Tanpa ini kapabilitas mcp-servers-v1 (list/save/test
 // MCP server dari APK) dan mcp-sign-ins-v1 mati di headless meskipun daftarnya
 // terlihat: ratusan plugin katalog tidak bisa dipasang dari APK. Sign-in relay
-// (SignInRelayHost) butuh ProviderHostSignIns/ProviderAccountsHost dan tetap
-// pekerjaan slice terpisah — tidak dipasang di sini.
+// (SignInRelayHost) dirakit terpisah di headless-sign-in-relay.ts (Fase 4
+// slice 1) dari instance mcpSignIns yang sama.
 import { join } from "node:path";
 import { Effect } from "effect";
 import type { AgentService } from "../backend/agent-service";
