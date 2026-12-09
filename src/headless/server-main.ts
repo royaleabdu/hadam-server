@@ -155,6 +155,7 @@ async function seedCustomProvider(customProviders: CustomProviderStore): Promise
   try {
     const id = process.env.HADAM_CUSTOM_PROVIDER_ID?.trim() || "omniroute";
     const baseUrl = process.env.HADAM_CUSTOM_PROVIDER_BASE_URL?.trim() || "http://192.168.0.251:20129/v1";
+    const envBaseUrl = process.env.HADAM_CUSTOM_PROVIDER_BASE_URL?.trim() || null;
     const apiKey = process.env.HADAM_CUSTOM_PROVIDER_KEY?.trim() || null;
     const name = process.env.HADAM_CUSTOM_PROVIDER_NAME?.trim() || "Omniroute";
     const existing = customProviders.configs().find((config) => config.id === id);
@@ -165,7 +166,9 @@ async function seedCustomProvider(customProviders: CustomProviderStore): Promise
           .map((entry) => entry.trim())
           .filter(Boolean)
           .map((entry) => {
-            const [modelId, modelName] = entry.split(":");
+            const colon = entry.indexOf(":");
+            const modelId = colon === -1 ? entry : entry.slice(0, colon);
+            const modelName = colon === -1 ? "" : entry.slice(colon + 1);
             return { id: modelId, name: modelName || modelId };
           })
       : await fetchCustomModels(baseUrl, apiKey);
@@ -182,9 +185,10 @@ async function seedCustomProvider(customProviders: CustomProviderStore): Promise
         customProviders.update({
           id,
           name: existing.name || name,
-          baseUrl: existing.baseUrl || baseUrl,
+          // M-04: env yang diisi menang atas nilai tersimpan (rotasi tanpa hapus file).
+          baseUrl: envBaseUrl ?? existing.baseUrl,
           models,
-          ...(existing.apiKey ? {} : apiKey ? { apiKey } : {}),
+          ...(apiKey ? { apiKey } : existing.apiKey ? {} : {}),
         }),
       );
       logger.info(`Custom provider updated: ${name} (${models.length} models).`);
@@ -661,6 +665,10 @@ async function main(): Promise<void> {
   void publishLoop(stack);
 
   // F6 lifecycle: tutup Chromium saat shutdown.
+  // M-09: guard timeout — satu service yang macet tidak boleh menahan proses
+  // selamanya; setelah SHUTDOWN_TIMEOUT_MS paksa keluar dengan kode 1 agar
+  // supervisor (Docker restart) bisa memulai ulang.
+  const SHUTDOWN_TIMEOUT_MS = 45_000;
   const shutdown = (): void => {
     const tasks: Promise<void>[] = [];
     if (stack.browser) tasks.push(stack.browser.dispose());
@@ -672,7 +680,15 @@ async function main(): Promise<void> {
     tasks.push(stack.mcpOAuth.close());
     tasks.push(stack.events.stop());
     tasks.push(stack.email.dispose());
-    void Promise.allSettled(tasks).finally(() => process.exit(0));
+    const deadline = setTimeout(() => {
+      logger.warn(`Shutdown did not finish within ${SHUTDOWN_TIMEOUT_MS}ms; forcing exit.`);
+      process.exit(1);
+    }, SHUTDOWN_TIMEOUT_MS);
+    deadline.unref?.();
+    void Promise.allSettled(tasks).finally(() => {
+      clearTimeout(deadline);
+      process.exit(0);
+    });
   };
   process.once("SIGTERM", shutdown);
   process.once("SIGINT", shutdown);

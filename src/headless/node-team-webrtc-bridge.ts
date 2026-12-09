@@ -78,6 +78,13 @@ interface HostState {
 }
 
 const DATA_CHANNEL_LOW_BYTES = 64 * 1024;
+// M-03: send() menunggu drain sebelum memenuhi buffer channel (pola desktop
+// team-webrtc.ts `waitForWritableChannel`): queue maks 256KB, stall 60dtk.
+const DATA_CHANNEL_QUEUE_BYTES = 256 * 1024;
+const CHANNEL_STALL_MS = 60_000;
+const CHANNEL_DRAIN_CHECK_MS = 1_000;
+const queuedBytes = new WeakMap<object, number>();
+
 const DESKTOP_CHANNEL_LABEL = "openbot.remote-desktop.signal.v1";
 // A transient ICE "disconnected" state is recoverable (mobile radio handoff,
 // NAT rebinding). Wait this long for the connection to recover before treating
@@ -104,6 +111,57 @@ function sdpFingerprint(sdp: string | undefined): string | undefined {
 
 function iceUfrag(sdp: string | undefined): string | undefined {
   return sdp?.match(/^a=ice-ufrag:(\S+)$/mu)?.[1];
+}
+
+// M-03: tunggu buffer channel turun di bawah queue sebelum mengirim frame
+// berikutnya (pola desktop `waitForWritableChannel`). Stall tanpa progres
+// drain selama CHANNEL_STALL_MS -> gagal, bukan menggantung selamanya.
+function waitForWritableChannel(channel: RTCDataChannel): Promise<void> {
+  return new Promise<void>((resolvePromise, rejectPromise) => {
+    const drained = () => (queuedBytes.get(channel) ?? 0) - channel.bufferedAmount;
+    if (channel.bufferedAmount <= DATA_CHANNEL_QUEUE_BYTES) {
+      resolvePromise();
+      return;
+    }
+    let lastDrained = drained();
+    let lastProgressAt = Date.now();
+    const stop = (): void => {
+      clearInterval(timer);
+      channel.removeEventListener("bufferedamountlow", onLow);
+      channel.removeEventListener("close", onGone);
+      channel.removeEventListener("error", onGone);
+    };
+    const onLow = (): void => {
+      stop();
+      resolvePromise();
+    };
+    const onGone = (): void => {
+      stop();
+      rejectPromise(new Error("The data channel closed while waiting to send."));
+    };
+    const timer = setInterval(() => {
+      const now = drained();
+      if (now > lastDrained) {
+        lastDrained = now;
+        lastProgressAt = Date.now();
+      } else if (Date.now() - lastProgressAt >= CHANNEL_STALL_MS) {
+        stop();
+        rejectPromise(new Error("The data channel stopped draining while sending."));
+      }
+    }, CHANNEL_DRAIN_CHECK_MS);
+    timer.unref?.();
+    channel.addEventListener("bufferedamountlow", onLow);
+    channel.addEventListener("close", onGone);
+    channel.addEventListener("error", onGone);
+    if (channel.bufferedAmount <= channel.bufferedAmountLowThreshold) onLow();
+  });
+}
+
+function sendQueuedFrame(channel: RTCDataChannel, frame: string | ArrayBuffer): void {
+  const before = channel.bufferedAmount;
+  if (typeof frame === "string") channel.send(frame);
+  else channel.send(frame);
+  queuedBytes.set(channel, (queuedBytes.get(channel) ?? 0) + channel.bufferedAmount - before);
 }
 
 function restartsIce(connection: RTCPeerConnection, offerSdp: string): boolean {
@@ -191,7 +249,10 @@ export class NodeTeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
     const target = client.channels[channel];
     if (target?.readyState !== "open") throw new Error("The data channel is not open.");
     const maximumMessageSize = client.peerConnection?.sctp?.maxMessageSize ?? 256 * 1024;
-    for (const frame of encodeTeamWebRtcPayload(data, maximumMessageSize)) target.send(frame);
+    for (const frame of encodeTeamWebRtcPayload(data, maximumMessageSize)) {
+      yield* Effect.promise(() => waitForWritableChannel(target));
+      sendQueuedFrame(target, frame);
+    }
   }).bind(this);
 
   readonly openEgress = Effect.fn("NodeTeamWebRtcBridge.openEgress")(function* (this: NodeTeamWebRtcBridge, _peerId: string) {

@@ -31,6 +31,14 @@ const DEFAULT_VIEWPORT = { width: 1280, height: 800 };
 const SNAPSHOT_TEXT_LIMIT = 20_000;
 const CHROME_ARGS = ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"];
 
+// H-02: run_script menjalankan JavaScript agen di proses server (AsyncFunction)
+// — permukaan berbahaya bila agen terinfeksi prompt. Default MATI; aktifkan
+// hanya dengan env HADAM_BROWSER_RUN_SCRIPT=true (sadar risiko). Tool lain
+// (termasuk evaluate di konteks halaman) tidak terpengaruh.
+function runScriptEnabled(): boolean {
+  return process.env.HADAM_BROWSER_RUN_SCRIPT?.trim().toLowerCase() === "true";
+}
+
 // Validator beku (provider-aware codec) memakai nama lama `ownerBotId` dan membatasi
 // title/url. Shape publik tab headless HARUS memenuhi itu, kalau tidak route display
 // throw "Invalid Team protocol v1 HTTP response" (teramati di log NAS 2026-12-09).
@@ -812,6 +820,12 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
         }
         case "run_script": {
           if (!tab) return failResult(new Error("Browser tab not found."));
+          if (!runScriptEnabled())
+            return failResult(
+              new Error(
+                "run_script is disabled on this server (HADAM_BROWSER_RUN_SCRIPT is not true). Use the other browser tools, or evaluate for page-context JavaScript.",
+              ),
+            );
           const timeoutMs = typeof args.timeoutMs === "number" ? args.timeoutMs : 60_000;
           const ran = yield* Effect.tryPromise({
             try: () => self.#runScript(tab, String(args.script), timeoutMs),
