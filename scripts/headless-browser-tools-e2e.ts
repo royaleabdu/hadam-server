@@ -88,6 +88,37 @@ async function main(): Promise<void> {
     console.log(`HEADLESS_BROWSER_TOOLS_SKIP import unavailable: ${error instanceof Error ? error.message : String(error)}`);
     return;
   }
+
+  // Launch konkuren (F-029): banyak open/tab BERSAMAAN tepat setelah buat host
+  // tidak boleh saling menimpa browser ("Target closed"). Host khusus untuk ini.
+  {
+    const raceHost = new Host({ maxTabs: 6 });
+    const racePage = await startPageServer();
+    try {
+      const opens = await Promise.allSettled(
+        Array.from({ length: 4 }, (_, i) =>
+          Effect.runPromise(
+            raceHost.handleDynamicTool({
+              threadId: `thread-race-${i}`,
+              turnId: "turn-race",
+              callId: `call-race-${i}`,
+              namespace: "openbot_browser",
+              tool: "open",
+              arguments: { url: racePage.url },
+              ownerAgentId: `agent-race-${i}`,
+            } as never),
+          ),
+        ),
+      );
+      const okCount = opens.filter((o) => o.status === "fulfilled").length;
+      check("CONCURRENT_OPEN_ALL_SUCCEED", okCount === 4, `ok=${okCount}/4`);
+      const raceReady = await raceHost.ready();
+      check("CONCURRENT_READY_AFTER", raceReady === true);
+    } finally {
+      await racePage.close();
+      await raceHost.dispose();
+    }
+  }
   const host = new Host({ maxTabs: 3 });
   if (!(await host.ready())) {
     console.log("HEADLESS_BROWSER_TOOLS_SKIP browser launch unavailable");

@@ -92,11 +92,22 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
     this.#viewport = options.viewport ?? DEFAULT_VIEWPORT;
   }
 
+  // Satu launch bersama untuk semua caller. Tanpa penguncian ini, dua panggilan
+  // bersamaan sama-sama melihat #context null, men-launch dua browser, lalu saling
+  // menimpa — browser yang kalah ditutup saat masih dipakai ("Target page, context
+  // or browser has been closed" di log NAS tepat setelah restart).
+  #launching: Promise<any> | null = null;
+
   async #ensureContext(): Promise<any> {
     if (this.#context) return this.#context;
-    this.#browser = await chromium.launch({ headless: true, args: CHROME_ARGS });
-    this.#context = await this.#browser.newContext({ viewport: this.#viewport });
-    return this.#context;
+    this.#launching ??= (async () => {
+      this.#browser = await chromium.launch({ headless: true, args: CHROME_ARGS });
+      this.#context = await this.#browser.newContext({ viewport: this.#viewport });
+      return this.#context;
+    })().finally(() => {
+      this.#launching = null;
+    });
+    return this.#launching;
   }
 
   #emitChange(): void {
