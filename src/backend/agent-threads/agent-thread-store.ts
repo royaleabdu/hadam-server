@@ -425,6 +425,20 @@ export class AgentThreadStore {
     );
   }
 
+  nameAutomatically(threadId: string, title: string): void {
+    this.#database.dispatch(
+      `agent-thread-named:${threadId}:${randomUUID()}`,
+      [{ aggregateType: "agent-thread", aggregateId: threadId, eventType: "agent-thread.renamed", payload: {} }],
+      (db, sequences) => {
+        db.prepare(
+          `UPDATE projection_agent_threads SET title = ?, title_source = 'agent', last_event_sequence = ?
+           WHERE thread_id = ? AND title_source = 'auto'`,
+        ).run(title, sequences[0] ?? 0, threadId);
+        return null;
+      },
+    );
+  }
+
   retitle(threadId: string, title: string): void {
     this.#database.dispatch(
       `agent-thread-retitled:${threadId}:${randomUUID()}`,

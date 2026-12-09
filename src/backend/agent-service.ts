@@ -241,7 +241,7 @@ import {
   CreditMediaTools,
   DEFAULT_MEDIA_APPROVAL_CREDITS,
 } from "./agent/credit-media-tools";
-import { CustomEndpoints, toEndpointChangeFailed } from "./agent/custom-endpoints";
+import { CustomEndpoints, MODEL_REMOVED_RETURN_CAUSE, toEndpointChangeFailed } from "./agent/custom-endpoints";
 import { agentNamesById, displayMessageReferences, type TagReferenceSource } from "./agent/delivery-content";
 import { DeltaBuffer } from "./agent/delta-buffer";
 import type { SectionTeammates } from "./agent/developer-instructions";
@@ -342,6 +342,7 @@ import {
   type ToolUsageSignal,
 } from "./agent/thread-items";
 import { type RuntimeRefreshTiming, ThreadLifecycle } from "./agent/thread-lifecycle";
+import { cleanThreadTitle, THREAD_TITLE_DEADLINE, ThreadTitleResult, threadTitlePrompt } from "./agent/thread-title";
 import { ToolOperationFailed, toToolOperationFailed } from "./agent/tool-operation";
 import { TurnContext } from "./agent/turn-context";
 import { type AgentBrowserHost, FAILOVER_CAUSES, isStreamingDelta, TurnLifecycle } from "./agent/turn-lifecycle";
@@ -1190,6 +1191,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         endpointsPending: (harness) => this.#endpoints.pending(harness),
         onModelsRelisted: (provider, configRevision) => {
           if (isCustomProviderHarness(provider)) this.#endpoints.clearReleased(provider, configRevision);
+          this.#returnToListedModels(provider);
         },
         onProviderActivated: (provider, configRevision) =>
           Effect.gen({ self: this }, function* () {
@@ -1293,6 +1295,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       providers: this.#providers,
       hooks: {
         applyAgentUpdate: (input) => this.#applyAgentUpdate(input).pipe(toEndpointChangeFailed),
+        moveOffRemovedModel: (input, returnTo) =>
+          this.#applyAgentUpdate(input, undefined, null, false, returnTo).pipe(toEndpointChangeFailed),
         queueAgentUpdate: (input) => this.#applyAgentUpdate(input, undefined, null, true).pipe(toEndpointChangeFailed),
         endpointHarness: (endpointId) => {
           const endpoint = credentials.customProviders().find((provider) => provider.id === endpointId);
@@ -3259,30 +3263,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   readonly #checkFinish = Effect.fn("AgentService.checkFinish")(
     function* (this: AgentService, agentId: string, input: FinishCheckInput) {
-      const agent = this.listAgents().find((candidate) => candidate.id === agentId);
-      if (!agent || this.#stopping) return null;
-      yield* this.#providers.ensureProvider(agent.provider);
-      const model = backgroundModel(agent, this.#agentModels(agent));
-      if (!model) return null;
-      yield* Effect.sync(() => this.#stopping || this.#profileClients.hasSpare()).pipe(
-        Effect.repeat({ until: (ready) => ready, schedule: Schedule.spaced(FINISH_CHECK_ABORT_POLL) }),
-      );
-      if (this.#stopping) return null;
-      const client = yield* Effect.try(() =>
-        this.#providers.createProfileClient(agent.provider, agent.providerAccountId),
-      );
-      const answer = yield* this.#profileClients.run(client, (cancelled) =>
-        generateTextWithoutTools(
-          client,
-          withBackgroundEffort(model),
-          finishCheckPrompt(input),
-          cancelled,
-          sideSessionUsageObserver("finish-check", this.#store.database.usage, agent.id, agent.provider, model.id),
-        ),
-      );
-      const json = yield* Effect.try(() => extractJsonObject(answer));
-      const result = yield* Schema.decodeUnknownEffect(FinishCheckResult)(json);
-      logger.info("A finish check answered.", { agentId, verdict: result.verdict, model: model.id });
+      const answer = yield* this.#backgroundJson(agentId, "finish-check", finishCheckPrompt(input), () => true);
+      if (!answer) return null;
+      const result = yield* Schema.decodeUnknownEffect(FinishCheckResult)(answer.json);
+      logger.info("A finish check answered.", { agentId, verdict: result.verdict, model: answer.modelId });
       return result;
     },
     Effect.catchCause((cause) =>
@@ -3292,6 +3276,69 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       }),
     ),
   ).bind(this);
+
+  #nameThread(task: AgentThreadRecord, request: string | null): void {
+    if (!request) return;
+    const naming = this.#threadTitle(task.agentId, task.taskId, request).pipe(
+      Effect.timeout(THREAD_TITLE_DEADLINE),
+      Effect.catchCause((cause) =>
+        Effect.sync(() => {
+          logger.warn("Could not name a new thread.", { error: Cause.squash(cause) });
+          return null;
+        }),
+      ),
+      Effect.onExit((exit) =>
+        Effect.sync(() => this.#tasks.finishNaming(task.taskId, Exit.isSuccess(exit) ? exit.value : null)),
+      ),
+    );
+    Effect.runFork(naming.pipe(Effect.forkIn(this.#scope, { startImmediately: true })));
+  }
+
+  readonly #threadTitle = Effect.fn("AgentService.threadTitle")(function* (
+    this: AgentService,
+    agentId: string,
+    taskId: string,
+    request: string,
+  ) {
+    const answer = yield* this.#backgroundJson(agentId, "thread-title", threadTitlePrompt(request), () =>
+      this.#tasks.isNaming(taskId),
+    );
+    if (!answer) return null;
+    const result = yield* Schema.decodeUnknownEffect(ThreadTitleResult)(answer.json);
+    return cleanThreadTitle(result.title);
+  }).bind(this);
+
+  readonly #backgroundJson = Effect.fn("AgentService.backgroundJson")(function* (
+    this: AgentService,
+    agentId: string,
+    kind: "finish-check" | "thread-title",
+    prompt: string,
+    stillWanted: () => boolean,
+  ) {
+    const agent = this.listAgents().find((candidate) => candidate.id === agentId);
+    if (!agent || this.#stopping) return null;
+    yield* this.#providers.ensureProvider(agent.provider);
+    const model = backgroundModel(agent, this.#agentModels(agent));
+    if (!model) return null;
+    yield* Effect.sync(() => this.#stopping || this.#profileClients.hasSpare()).pipe(
+      Effect.repeat({ until: (ready) => ready, schedule: Schedule.spaced(FINISH_CHECK_ABORT_POLL) }),
+    );
+    if (this.#stopping || !stillWanted()) return null;
+    const client = yield* Effect.try(() =>
+      this.#providers.createProfileClient(agent.provider, agent.providerAccountId),
+    );
+    const answer = yield* this.#profileClients.run(client, (cancelled) =>
+      generateTextWithoutTools(
+        client,
+        withBackgroundEffort(model),
+        prompt,
+        cancelled,
+        sideSessionUsageObserver(kind, this.#store.database.usage, agent.id, agent.provider, model.id),
+      ),
+    );
+    const json = yield* Effect.try(() => extractJsonObject(answer));
+    return { json, modelId: model.id };
+  }).bind(this);
 
   readonly saveSkillSuggestion = Effect.fn("AgentService.saveSkillSuggestion")(function* (
     this: AgentService,
@@ -4249,6 +4296,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     initiatingAgentId?: string,
     move: ModelMove | null = null,
     queueWhileBusy = false,
+    returnWhenListed: AgentUsageLimitReturn | null = null,
   ) {
     const returning = move === "return";
     const failingOver = move === "provider-error";
@@ -4482,9 +4530,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       (spentBalance ||
         unlicensed ||
         !(previousChoice !== undefined && this.#usageLimits.isUsageLimitFailure(usageLimitOf(previousChoice))));
+    const keptReturn =
+      previous?.usageLimitReturn?.cause === MODEL_REMOVED_RETURN_CAUSE && !this.#modelChoiceReady(previous.usageLimitReturn)
+        ? undefined
+        : previous?.usageLimitReturn;
     const returnTo =
       leaving && previous && previousChoice
-        ? (previous.usageLimitReturn ??
+        ? (keptReturn ??
           (spentBalance || unlicensed
             ? null
             : {
@@ -4496,7 +4548,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               }))
         : move === "pool"
           ? previous?.usageLimitReturn
-          : undefined;
+          : returnWhenListed
+            ? (previous?.usageLimitReturn ?? returnWhenListed)
+            : undefined;
     const usageLimitReturn =
       returning || (returnTo && nextChoice && sameAgentModelChoice(returnTo, nextChoice))
         ? null
@@ -4527,7 +4581,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             : "usage-limit"
           : previous?.usageLimitReturn?.cause === "provider-error"
             ? "provider-error-ended"
-            : "usage-limit-ended",
+            : previous?.usageLimitReturn?.cause === MODEL_REMOVED_RETURN_CAUSE
+              ? "model-listed-again"
+              : "usage-limit-ended",
         previousChoice,
         !leaving ? null : spentBalance ? "spent" : unlicensed ? "unlicensed" : null,
         leaving && failingOver,
@@ -4611,7 +4667,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const move = (choice: AgentModelChoice, reasoningEffort = agent.reasoningEffort) =>
       this.#moveInput(agentId, choice, reasoningEffort);
     const returnTo = agent.usageLimitReturn && this.#returnTarget(agent.usageLimitReturn);
-    if (returnTo && this.#usageLimitReady(returnTo) && this.#usageLimits.returnConfirmed(usageLimitOf(returnTo)))
+    if (
+      returnTo &&
+      this.#usageLimitReady(returnTo) &&
+      (returnTo.cause === MODEL_REMOVED_RETURN_CAUSE || this.#usageLimits.returnConfirmed(usageLimitOf(returnTo)))
+    )
       return {
         input: {
           ...move(returnTo, returnTo.reasoningEffort),
@@ -4916,6 +4976,18 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     );
   }
 
+  #returnToListedModels(provider: AgentProvider): void {
+    for (const agent of this.#store.list()) {
+      const returnTo = agent.usageLimitReturn;
+      if (
+        returnTo?.cause === MODEL_REMOVED_RETURN_CAUSE &&
+        returnTo.provider === provider &&
+        this.#usageLimitReady(this.#returnTarget(returnTo))
+      )
+        this.#drain.scheduleDrain(agent.id);
+    }
+  }
+
   #retryHeldMoves(): void {
     for (const agent of this.#store.list())
       if (!this.#usageLimits.mayDrain(agent.id) && this.#hasWaitingWork(agent.id) && !this.#waitsAtLimit(agent.id))
@@ -5095,7 +5167,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #appendModelSwitchMarker(
     agent: AgentSummary,
-    reason: ModelSwitchReason,
+    reason: ModelSwitchNote,
     left: AgentModelChoice | undefined,
     held: "spent" | "unlicensed" | null,
     failedOver: boolean,
@@ -5132,6 +5204,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       return sourceText(MODEL_SWITCH_TEXT[reason], { model });
     };
     const text = note(true);
+    const itemType = MODEL_SWITCH_ITEM_TYPES[reason === "model-listed-again" ? "model-removed" : reason];
     const switchRow = (turnId?: string): ConversationMessage => ({
       id: `model-switch-${randomUUID()}`,
       ...(turnId ? { turnId } : {}),
@@ -5140,10 +5213,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       text,
       createdAt: new Date().toISOString(),
       status: "completed",
-      itemType: MODEL_SWITCH_ITEM_TYPES[reason],
+      itemType,
     });
     try {
-      this.channels.noteModelSwitch(agent.id, note(false), MODEL_SWITCH_ITEM_TYPES[reason]);
+      this.channels.noteModelSwitch(agent.id, note(false), itemType);
     } catch (error) {
       this.#emitError("model_switch_marker_failed", error, agent.id);
     }
@@ -7043,6 +7116,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       const titleText = input.text.trim() || (firstDraft ? (this.#mailbox.draftName(firstDraft) ?? "") : "");
       return this.#tasks.create(input.agentId, titleText, "user");
     });
+    const titleRequest = this.#tasks.startNaming(task, input.text);
     this.#tasks.changed(task.agentId);
     yield* this.sendMessage(
       {
@@ -7063,6 +7137,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         }),
       ),
     );
+    this.#nameThread(task, titleRequest);
     return this.#tasks.publicTask(task);
   }).bind(this);
 
@@ -7095,6 +7170,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#conversation.emitConversation(snapshot, "queue.message-moved-to-task", { deliveryId: input.deliveryId });
     }
     this.#mailboxSync.emitQueue(input.agentId);
+    this.#nameThread(task, this.#tasks.startNaming(task, context.delivery.text));
     this.#tasks.changed(input.agentId);
     this.#drain.scheduleDrain(input.agentId);
     return this.#tasks.publicTask(task);
@@ -8369,7 +8445,10 @@ const MODEL_SWITCH_TEXT = {
   "usage-limit-ended": "status.agent.modelReturnedAfterLimit",
   "provider-error": "status.agent.modelSwitchedForError",
   "provider-error-ended": "status.agent.modelReturnedAfterError",
+  "model-listed-again": "status.agent.modelReturnedWhenListed",
 } as const;
+
+type ModelSwitchNote = ModelSwitchReason | "model-listed-again";
 
 function agentModelChoice(agent: AgentSummary): AgentModelChoice {
   return {
