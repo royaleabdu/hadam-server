@@ -18,6 +18,7 @@ import { redactSecrets, redactText } from "@openbot/logging";
 import { wokenWaitsPromptText } from "../agent-waits/agent-waits";
 import { homeSkillRoot, homeSkillTagSlug } from "../home-skills";
 import type { DeliveryContext } from "../mailbox-store";
+import { closedQuestionsNote } from "./prompts";
 import { QUIET_ANSWER } from "../messaging/messaging-prompt";
 import { USER_LANGUAGE_LINE } from "./developer-instructions";
 import type { LiveVoiceRelayed } from "./live-voice";
@@ -120,6 +121,7 @@ export interface DeliveryPromptSources {
   answeredRoutine?: AnsweredRoutine | null;
   liveVoice?: LiveVoiceRelayed | null;
   fromChrome?: boolean;
+  closedQuestions?: readonly string[];
   steerFramedAsUser?: boolean;
   steersQuietTurn?: boolean;
   followsUpOwnAnswer?: boolean;
@@ -652,6 +654,8 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
     text = `${continuation}${CURRENT_MESSAGE_SEPARATOR}${text}`;
   }
   if (delivery.sender.kind === "user" && sources.fromChrome) text = `${FROM_CHROME_NOTE}\n\n${text}`;
+  if (delivery.sender.kind === "user" && sources.closedQuestions?.length)
+    text = `${closedQuestionsNote(sources.closedQuestions)}\n\n${text}`;
   return [
     { type: "text", text },
     ...managedAttachments.map(
