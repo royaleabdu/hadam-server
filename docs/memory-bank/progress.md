@@ -1,6 +1,6 @@
 # Progress
 
-> Catatan eksekusi. Diperbarui sampai 2026-12-09 (F-045, sesi 28). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
+> Catatan eksekusi. Diperbarui sampai 2026-12-09 (F-045, sesi 29). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
 
 ## Penyiapan dokumen — 2026-12-04
 - Status: tervalidasi (recon + arsitektur + PRD + design + tech stack + plan)
@@ -304,19 +304,25 @@ gates:
 - Sisa: rebuild NAS + re-pair APK lalu uji visual (buat kartu tanda tangan; kirim email dengan kartu; buat domain rule dan lihat pesan masuk berpindah folder).
 
 ## Cherry-pick 0.87 Fase 3 slice 6 (WhatsApp API-key agent + every-message) — 2026-12-09
-- Status: tervalidasi lokal (NAS pending rebuild + re-pair); slice 2–5 tervalidasi NAS/lokal sesuai catatan masing-masing
+- Status: tervalidasi lokal + NAS (container e2e hijau 2026-12-09 08:37, sesi 29); uji visual APK masih pending
 - Slice (`a4c30dd`): **whatsapp-agent-connector-v1 + whatsapp-every-message-v1** dari upstream `cae0d8ee6` + bagian whatsapp `e02b18c52`, server-side saja (30 file). Caps append V10 sesudah `email-domain-rules-v1`; routes overview/connect/disconnect (admin, token API key) + every-message list/update.
 - Backend: driver/API `whatsapp-agent` baru (`WhatsAppAgentRuntime` long-poll); `MessagingService.connectWhatsAppAgent` (probe token, agen harus ada, limit 5, replace, offset backlog disimpan), disconnect/overview, every-message source, post tak terkonfirmasi; threads/prompt owner-chat + every-message; store kolom `every_message`; legacy routing setiap-pesan + tolak nomor awalan 0.
 - Migrasi: **0076** `messaging-group-every-message` append-only + registry + schema history 74/75/76 (paritas test). Ini membatalkan keputusan lama "0076 tidak dibawa" khusus fitur ini.
 - Headless: `headless-apps-services` bangun `WhatsAppAgentRuntime` + driver (pola desktop; origin dev env bila diset).
 - Bukti lokal: `HEADLESS_087_WHATSAPP_AGENT_OK` (20 asersi — caps, parse token, rules, kolom 76, connect ditolak token salah/agen hilang tanpa simpan, connected + offset, backlog dilewati, delivery ke agen, post ke platform palsu, route gate/shape, disconnect hapus kunci) + `SCHEMA76_OK` (v76 idempotent, history cocok); regresi batch1 (delta=108), signature-domain, multi-account, recap, memory-source, workflow hijau; typecheck contracts/i18n bersih.
 - Scope dijaga: pesan Bisnis template/interactive (`a3aaea666`) tidak ikut; renderer/preload/mock/UI tidak ikut; refactor `openbot-database-schema.ts` upstream tidak di-port.
-- Sisa: rebuild NAS + re-pair APK lalu uji visual (API key WhatsApp Settings > Agents ke agen; pengaturan setiap-pesan grup legacy). Fase 3 selesai kecuali Google Workspace (**defer**, butuh `SignInRelayHost`).
+- Sisa: uji visual nyata via APK/WhatsApp asli (API key WhatsApp Settings > Agents ke agen; pengaturan setiap-pesan grup legacy). Container NAS hijau pada sesi 29. Fase 3 selesai kecuali Google Workspace broker (**defer**).
 
 ## Fase 4 slice 1 (SignInRelayHost headless) — 2026-12-09
-- Status: tervalidasi lokal (NAS pending rebuild + re-pair)
+- Status: tervalidasi lokal + NAS (container e2e hijau 2026-12-09 08:37, sesi 29); uji visual APK masih pending
 - Slice (`a4183f7`): wiring headless penuh meniru desktop — `buildHeadlessMcpOAuth` (store+proxy settings+redirect loopback 28417, fallback deep link) sebelum `AgentService` → `credentials.mcpOAuth/mcpOAuthProxySettings`; `buildHeadlessSignInRelay` memakai instance `mcpSignIns` yang sama (`ProviderHostSignIns`+`ProviderAccountsHost`+`SignInRelayHost`), diteruskan sebagai `signInRelay`/`providerHostSignIns`/`providerAccounts`; `atHost` = sesi owner tersimpan.
 - Browser headless: permukaan tab privat nyata (`openPrivate` = BrowserContext Playwright terisolasi per panggilan, `privateTab` tab terakhir sekonteks, `isPrivate` jujur) — sebelumnya stub `false`/proxy generik.
 - Bukti lokal: `HEADLESS_F4_SIGN_IN_RELAY_OK` (17 asersi — caps V10 via expand delta, MCP relay page/callback, mismatch 400, provider/account `atHost=true`, printed-link 404 tak tercetak, route gate 400 via absent-delta, accounts list, host sign-in status, unauth 401); regresi batch1 (delta=108)/whatsapp/signature/multi/recap/memory/workflow/providers hijau; typecheck contracts/i18n bersih.
 - Scope dijaga: Google Workspace broker (`cd9e8a60a`) tidak ikut — butuh `GoogleTokenBroker` + remote API broker; relay membuka jalurnya saja. Tidak ada cap/route baru.
-- Sisa: rebuild NAS + re-pair APK lalu uji visual (sign-in MCP/provider dari APK selesai di browser NAS). Berikutnya hanya bila diminta: slice Google Workspace broker atau antrean audit lama.
+- Sisa: uji visual nyata via APK (sign-in MCP/provider sungguhan dari APK selesai di browser NAS). Container NAS hijau pada sesi 29. Berikutnya hanya bila diminta: slice Google Workspace broker atau antrean audit lama.
+
+## Verifikasi NAS — 2026-12-09 (sesi 29)
+- Log container: `HEADLESS_087_EMAIL_SIGNATURE_DOMAIN_OK` + `HEADLESS_087_WHATSAPP_AGENT_OK` + `HEADLESS_F4_SIGN_IN_RELAY_OK`.
+- Log produksi: satu `Host is online on Signal.` (08:33:08), tanpa `Server failed to start` atau `Signal publish restarting`.
+- Catatan platform: di NAS Linux relay v2 `withCap=200`; di Windows lokal gate yang sama `withCap=400` — keduanya benar.
+- Sisa: hanya bukti visual layanan asli via APK. Berikutnya hanya bila diminta: Google Workspace broker atau antrean audit lama.

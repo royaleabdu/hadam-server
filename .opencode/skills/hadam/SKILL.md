@@ -9,7 +9,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - **Slug:** hadam
 - **Dibuat:** 2026-12-04
 - **Terakhir diperbarui:** 2026-12-09
-- **last_scanned_commit:** a4183f7
+- **last_scanned_commit:** 40f9f16
 - **last_scanned_at:** 2026-12-09
 - **Pengelola:** faham-project
 
@@ -39,7 +39,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | `docs/audit-triage-2026-12-07.md` | audit triage | ada | 2026-12-07 | triase audit sesi ses_db08e2343 terhadap HEAD 94e6e3c; antrean fix aman (M-01/M-02/M-05/M-10/M-12/M-14 sebagian SELESAI â€” lihat sesi 6) |
 | `docs/tech-stack.md` | tech stack | ada | 2026-12-04 | |
 | `docs/implementation-plan.md` | plan (arsip historis) | selesai (Langkah 1–8 dieksekusi) | 2026-12-09 | BUKAN antrean kerja aktif; pekerjaan aktif dicatat di progress.md per slice |
-| `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-09 | log eksekusi s/d F-045 (sesi 28) |
+| `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-09 | log eksekusi s/d F-045 (sesi 29) |
 | `docs/memory-bank/architecture.md` | memory-bank | ada | 2026-12-09 | peta file aktual |
 | `replica/recon.md` | recon | ada | 2026-12-04 | |
 | `replica/architecture.md` | architecture | ada | 2026-12-04 | |
@@ -139,6 +139,11 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - Bukti lokal: `HEADLESS_F4_SIGN_IN_RELAY_OK` (17 asersi — caps terdaftar & teriklankan V10 via `expandTeamCapabilitiesV10`, MCP relay page + callback `{port,path,state}`, complete mismatch → 400 (`SignInRelayRefused.cause`), provider/account relay `atHost=true` untuk sesi owner tersimpan, printed-link hanya dari pesan agen, route gate 400 lewat `OpenBot-Absent-Capabilities` delta V10, accounts list + host-sign-in status shapes, unauth → 401) + regresi batch1 (delta=108), whatsapp-agent, signature-domain, multi-account, recap, memory-source, workflow-channels, providers; typecheck contracts + i18n bersih; touched tsc bersih untuk file baru.
 - Jebakan: compat V10 adalah delta (`capabilities` pasca-baseline + `absent` baseline yang tidak dilayani) — asersi substring mentah selalu salah untuk cap baseline; `AuthenticatedMember` tidak membawa `sessionId` (ambil dari `listSessions().id`); gate route membaca kapabilitas klien dari header delta, bukan cap server.
 - Sisa: rebuild NAS + re-pair APK lalu uji visual (sign-in MCP/provider dimulai dari APK selesai di browser NAS). Berikutnya hanya bila diminta: slice Google Workspace broker, atau antrean audit lama.
+
+### 2026-12-09 - sesi (29) — Verifikasi NAS slice 5, 6, dan Fase 4 slice 1
+- Log owner 08:37: `HEADLESS_087_EMAIL_SIGNATURE_DOMAIN_OK`, `HEADLESS_087_WHATSAPP_AGENT_OK`, `HEADLESS_F4_SIGN_IN_RELAY_OK`; grep log produksi menunjukkan satu `Host is online on Signal.` pada 08:33:08, tanpa `Server failed to start` atau `Signal publish restarting`.
+- Perbedaan platform yang benar: di NAS Linux, relay v2 berjalan (`withCap=200`); di Windows lokal gate yang sama menghasilkan 400. Jadi bukan regresi.
+- Sisa yang belum terverifikasi hanya bukti visual nyata via APK/WhatsApp/provider asli; e2e container memakai fake terkontrol. Berikutnya hanya bila diminta: slice Google Workspace broker atau antrean audit lama.
 
 ### 2026-12-09 - sesi (27) — Cherry-pick 0.87 Fase 3 slice 6: WhatsApp API-key agent connector + every-message
 - Commit runtime: `a4c30dd`. HEAD `a4c30dd` == `origin/main` (docs sesi ini menyusul sebagai commit terpisah).
