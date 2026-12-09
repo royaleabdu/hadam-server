@@ -23,6 +23,8 @@ import { createHeadlessSecretStorage, SECRET_STORAGE_KEY_FILE } from "./secret-s
 import { isHostSignalEvent, shouldRestartPublish, startFiberRestart, waitForHostSignal, type SignalOutcome } from "./signal-watch";
 import { CustomProviderStore } from "../main/custom-provider-store";
 import { ProviderCredentialStore } from "../main/provider-credential-store";
+import { VaultStore } from "../main/vault-store";
+import { VaultService } from "../main/vault-service";
 import { ProviderRuntimeManager } from "../main/provider-runtime-manager";
 import { ProviderUseSettingsStore } from "../main/provider-use-settings-store";
 import { HermesInstaller } from "../main/hermes-installer";
@@ -39,6 +41,7 @@ import { sourceText } from "@openbot/i18n/source";
 
 const CUSTOM_PROVIDERS_FILE = "openbot-custom-providers-v1.json";
 const PROVIDER_CREDENTIAL_FILE = "openbot-provider-credentials-v1.json";
+const VAULT_FILE = "openbot-vault-v1.json";
 
 const logger = createOpenBotLogger("server-main");
 const VERSION = process.env.HADAM_VERSION?.trim() || "0.0.0";
@@ -200,6 +203,16 @@ async function buildStack(): Promise<Stack> {
   await Effect.runPromise(providerCredentials.load());
   await seedCustomProvider(customProviders);
 
+  // Vault lokal headless (F-026): file + cipher yang sama seperti desktop.
+  // Tanpa ini submit_secret/list_logins/fill_card selalu kosong di headless.
+  // Connector 1Password/Bitwarden/ProtonPass tetap desktop-only; sumbernya
+  // cukup vault.logins lokal untuk slice ini.
+  const vault = new VaultService({
+    store: new VaultStore(join(dir, VAULT_FILE), cipher),
+    canPersist: cipher.canPersist,
+  });
+  await Effect.runPromise(vault.load());
+
   const credentials = {
     apiKey: (provider: string) => providerCredentials.get(provider as never),
     customProviders: () => customProviders.configs(),
@@ -269,6 +282,8 @@ async function buildStack(): Promise<Stack> {
     mailbox,
     browser: browserDep,
     credentials: credentials as never,
+    passwordVault: vault.logins,
+    vaultItems: vault.items,
     approvalAutomation,
     contextCompactionSize: (provider) => headlessContextCompactionSize?.(provider) ?? null,
     offProviders: providerServiceOptions.offProviders,

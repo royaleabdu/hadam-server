@@ -10,6 +10,12 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { Effect } from "effect";
 import type { BrowserControlState, BrowserSnapshot, BrowserTab } from "@openbot/contracts/ipc";
+import {
+  browserSignInCookieFitsHost,
+  type BrowserSignInCookie,
+} from "@openbot/contracts/team-protocol/browser-sign-in-v1";
+import { isBrowserSignInOrigin, type BrowserSignInStorage } from "@openbot/contracts/team-protocol/browser-sign-in-storage-v1";
+import type { PreparedBrowserSecret } from "../backend/browser-host";
 import type { AgentBrowserHost } from "../backend/agent/turn-lifecycle";
 import type { BrowserDynamicToolHooks } from "../backend/browser-tool-actions";
 import { BrowserOperationError, browserFailure } from "../backend/browser-effects";
@@ -1062,8 +1068,204 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
     return Effect.void;
   }
 
-  importSignIn(_tabId: string, _cookies: unknown, _storage?: unknown): Effect.Effect<unknown, BrowserOperationError> {
-    return Effect.succeed({ cookies: [] });
+  // Impor sesi nyata (F-026): user sign-in di komputernya sendiri, sesi dikirim
+  // lewat Team API ke tab headless ini. Meniru desktop BrowserHost.importSignIn:
+  // cookies hanya yang cocok host halaman (browserSignInCookieFitsHost), storage
+  // HANYA bila origin persis sama dengan origin halaman. Reload setelah pasang.
+  importSignIn(
+    tabId: string,
+    cookies: readonly BrowserSignInCookie[],
+    storage: BrowserSignInStorage | null = null,
+  ): Effect.Effect<{ cookies: number; storage: number }, BrowserOperationError> {
+    const self = this;
+    return Effect.tryPromise({
+      try: async () => {
+        const tab = self.#tabs.get(tabId);
+        if (!tab) throw new Error(`Unknown browser tab: ${tabId}`);
+        const pageUrl = tab.page.url() as string;
+        let page: URL | null = null;
+        try {
+          page = new URL(pageUrl);
+        } catch {
+          page = null;
+        }
+        if (!page || (page.protocol !== "https:" && page.protocol !== "http:")) return { cookies: 0, storage: 0 };
+        const context = await self.#ensureContext();
+        const fitting = cookies.filter((cookie) => browserSignInCookieFitsHost(cookie.domain, page.hostname));
+        let installed = 0;
+        // Wire memakai nilai huruf kecil chrome-style ("lax"/"strict"/"no_restriction");
+        // Playwright menuntut ("Lax"/"Strict"/"None"). Petakan eksplisit per cookie.
+        const sameSiteFor = (value: BrowserSignInCookie["sameSite"]): "Lax" | "Strict" | "None" | undefined =>
+          value === "lax" ? "Lax" : value === "strict" ? "Strict" : value === "no_restriction" ? "None" : undefined;
+        for (const cookie of fitting) {
+          try {
+            const domain = cookie.domain.replace(/^\./u, "");
+            await context.addCookies([
+              {
+                name: cookie.name,
+                value: cookie.value,
+                domain: cookie.domain.startsWith(".") ? cookie.domain : domain,
+                path: cookie.path || "/",
+                secure: cookie.secure,
+                httpOnly: cookie.httpOnly,
+                sameSite: sameSiteFor(cookie.sameSite),
+                ...(cookie.expirationDate !== null ? { expires: cookie.expirationDate } : {}),
+              },
+            ]);
+            installed += 1;
+          } catch (error) {
+            // satu cookie gagal tidak menggagalkan sisanya (sama seperti desktop),
+            // tapi kegagalannya dicatat agar tidak diam-diam selalu 0 di headless.
+            console.error(
+              `[browser] importSignIn cookie ditolak (${cookie.name}@${cookie.domain}): ${error instanceof Error ? error.message : String(error)}`,
+            );
+          }
+        }
+        let stored = 0;
+        if (storage && storage.entries.length > 0 && isBrowserSignInOrigin(storage.origin) && storage.origin === page.origin) {
+          try {
+            const set = await tab.page.evaluate(
+              `((origin, entries) => { if (location.origin !== origin) return 0; let set = 0; for (const [name, value] of entries) { try { localStorage.setItem(name, value); set += 1; } catch {} } return set; })(${JSON.stringify(storage.origin)}, ${JSON.stringify(storage.entries.map((entry: { name: string; value: string }) => [entry.name, entry.value]))})`,
+            );
+            stored = typeof set === "number" ? set : 0;
+          } catch {
+            stored = 0;
+          }
+        }
+        if (installed > 0 || stored > 0) {
+          await tab.page.reload({ timeout: 30_000 }).catch(() => undefined);
+          tab.lastUsedAt = Date.now();
+          self.#emitChange();
+        }
+        return { cookies: installed, storage: stored };
+      },
+      catch: browserFailure,
+    });
+  }
+
+  // submit_secret headless (F-026): validasi target seperti desktop, bangun
+  // PreparedBrowserSecret. Secret TIDAK PERNAH datang dari argumen tool — ia
+  // masuk lewat submit() dari kartu/vault (AttentionRegistry). vaultFillable
+  // ditentukan dari tipe field sebenarnya di halaman.
+  prepareSecret(params: DynamicToolCallParams): Effect.Effect<PreparedBrowserSecret, BrowserOperationError> {
+    const self = this;
+    return Effect.tryPromise({
+      try: async () => {
+        const call = parseBrowserToolCall("submit_secret", params.arguments);
+        if (call.tool !== "submit_secret") throw new Error("Invalid secure authentication request.");
+        const args = call.args;
+        const tab = self.#tabs.get(args.tabId);
+        if (!tab) throw new Error(`Unknown browser tab: ${args.tabId}`);
+        let url: URL;
+        try {
+          url = new URL(tab.page.url());
+        } catch {
+          throw new Error("Secure authentication needs a web page.");
+        }
+        if (url.protocol !== "https:" && url.protocol !== "http:")
+          throw new Error("Secure authentication needs a web page.");
+        const digitFields = args.method === "password" && args.targets.length > 2;
+        if ((args.method !== "password" || digitFields) && args.digits < 4)
+          throw new Error("Invalid code length: digits must be at least 4.");
+        if (
+          (args.method === "password"
+            ? digitFields && (!args.loginId || args.targets.length !== args.digits + 1)
+            : args.targets.length !== 1 && args.targets.length !== args.digits) ||
+          (args.submission === "click") !== Boolean(args.submitTarget)
+        )
+          throw new Error(
+            args.submission === "click" && !args.submitTarget
+              ? "Invalid authentication targets: submission=click needs submitTarget."
+              : args.submission !== "click" && args.submitTarget
+                ? "Invalid authentication targets: submitTarget is only for submission=click."
+                : args.method === "password"
+                  ? `Invalid authentication targets: method=password needs one field target, a password and its confirmation field, or, with loginId, the password field and then one code field or ${args.digits} digit field targets.`
+                  : `Invalid authentication targets: use one field target for the whole code, or ${args.digits} digit field targets.`,
+          );
+        // Tipe field sebenarnya untuk vaultFillable + penolakan awal yang jujur.
+        const kinds: { password: boolean; oneTimeCode: boolean }[] = [];
+        for (const target of args.targets) {
+          const loc = self.#locator(tab, target);
+          const kind = await loc
+            .evaluate((el: any) => {
+              const type = String(el.getAttribute("type") || "").toLowerCase();
+              const hay = `${el.getAttribute("autocomplete") || ""} ${el.getAttribute("name") || ""} ${el.getAttribute("id") || ""} ${el.getAttribute("aria-label") || ""} ${el.getAttribute("placeholder") || ""}`.toLowerCase();
+              return {
+                password: type === "password",
+                oneTimeCode:
+                  type === "password"
+                    ? false
+                    : hay.includes("one-time-code") ||
+                      hay.includes("otp") ||
+                      hay.includes("totp") ||
+                      hay.includes("authenticator") ||
+                      hay.includes("verification code"),
+              };
+            })
+            .catch(() => ({ password: false, oneTimeCode: false }));
+          kinds.push(kind);
+        }
+        const confirmation = args.method === "password" && args.targets.length === 2 && kinds[1]?.password === true;
+        const withCode = args.method === "password" && args.targets.length > 1 && !confirmation;
+        if (confirmation && !kinds[0]?.password)
+          throw new Error("A password and its confirmation must both be password fields.");
+        if (withCode && !args.loginId)
+          throw new Error(
+            "A password and its confirmation must both be password fields. A form that also asks for the authenticator code needs loginId.",
+          );
+        const codeFields = args.method === "password" ? args.targets.length - 1 : args.targets.length;
+        const vaultFillable =
+          args.method === "password"
+            ? kinds.every((kind, index) => (index === 0 || confirmation ? kind.password : withCode ? kind.oneTimeCode : true))
+            : kinds.every((kind) => kind.oneTimeCode);
+        let cancelled = false;
+        let submitted = false;
+        return {
+          request: { method: args.method, origin: url.origin, digits: args.method === "password" ? 6 : args.digits },
+          agentScriptedOrigin: false,
+          agentScriptTabs: [],
+          vaultFillable,
+          withCode,
+          cancel: () => {
+            cancelled = true;
+          },
+          submit: (secret: string, vault: boolean, code?: string) =>
+            Effect.tryPromise({
+              try: async () => {
+                if (cancelled || submitted) throw new Error("This authentication request has expired.");
+                const length = vault && codeFields === 1 ? "4,12" : String(args.digits);
+                const digits = new RegExp(`^[0-9]{${length}}$`, "u");
+                if (
+                  (args.method !== "password" && !digits.test(secret)) ||
+                  (withCode && (!vault || code === undefined || !digits.test(code)))
+                )
+                  throw new Error("The code does not have the expected number of digits.");
+                const spread = (value: string, fields: number) => (fields === 1 ? [value] : [...value]);
+                const filledCode = withCode ? code : undefined;
+                const values =
+                  args.method !== "password"
+                    ? spread(secret, codeFields)
+                    : confirmation
+                      ? [secret, secret]
+                      : [secret, ...(filledCode === undefined ? [] : spread(filledCode, codeFields))];
+                submitted = true;
+                for (let i = 0; i < values.length; i += 1) {
+                  const loc = self.#locator(tab, args.targets[i] as never);
+                  await loc.fill(values[i] as string);
+                }
+                if (args.submission === "click" && args.submitTarget)
+                  await self.#locator(tab, args.submitTarget).click();
+                else if (args.submission === "enter") await tab.page.keyboard.press("Enter");
+                tab.revision += 1;
+                tab.lastUsedAt = Date.now();
+                return "submitted" as const;
+              },
+              catch: browserFailure,
+            }),
+        };
+      },
+      catch: browserFailure,
+    });
   }
 
   answerHttpSignIn(_answer: unknown): Effect.Effect<void, BrowserOperationError> {
