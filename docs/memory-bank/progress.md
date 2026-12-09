@@ -247,3 +247,10 @@ gates:
 - Perbaikan: sequence mulai 1 di `startView`. E2E diperkuat: setiap frame host kini diuji round-trip `encodeBrowserViewFrame`→`decodeBrowserViewFrame` (validator yang sama dengan klien) — `START_VIEW_FRAMES_VALID` seq0=1.
 - Bukti lokal: `HEADLESS_BROWSER_VIEW_OK` hijau penuh; typecheck file disentuh bersih.
 - Sisa: rebuild NAS + uji visual panel browser (desktop dan APK).
+
+## Browser headless F-029: launch Chromium terkunci bersama (anti Target-closed race) — 2026-12-09
+- Status: tervalidasi lokal (NAS pending rebuild)
+- Bukti log user: `[browser] headless Chromium GAGAL start: context: Target page, context or browser has been closed` **sebelum** `[browser] headless Chromium siap` — pola race, bukan kerusakan permanen. Akar: `#ensureContext` lama tanpa penguncian; dua caller bersamaan (ready() startup + open pertama, atau dua bot) sama-sama melihat `#context` null, men-launch dua browser, saling menimpa field `#browser`/`#context`, dan browser yang kalah ditutup saat masih dipakai.
+- Perbaikan: satu `#launching` promise bersama (`??=` + `finally` reset) — semua caller berbagi launch yang sama. `ready()` kini hanya mencatat GAGAL bila launch bersama memang gagal.
+- Bukti lokal: e2e tools ditambah blok konkuren — 4× `open` bersamaan di host baru: `CONCURRENT_OPEN_ALL_SUCCEED ok=true ok=4/4` (sebelum perbaikan pola ini menghasilkan Target-closed); regresi tools penuh tetap hijau; typecheck bersih.
+- Sisa: rebuild NAS; log startup seharusnya kini hanya satu baris `[browser] headless Chromium siap`.

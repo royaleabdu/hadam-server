@@ -9,7 +9,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - **Slug:** hadam
 - **Dibuat:** 2026-12-04
 - **Terakhir diperbarui:** 2026-12-08
-- **last_scanned_commit:** d23da05
+- **last_scanned_commit:** 9d0848e
 - **last_scanned_at:** 2026-12-08
 - **Pengelola:** faham-project
 
@@ -105,8 +105,14 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | F-026 | Situs yang butuh login tidak bisa dijangkau browser headless: `importSignIn` stub `{cookies:[]}`, tanpa `prepareSecret` `submit_secret` selalu "secureAuthUnavailable", tanpa vault `list_logins` kosong | Headless tidak pernah memasang `passwordVault`/`vaultItems` dan host tidak mengimplementasikan impor sesi/`prepareSecret`. Padahal cipher file headless interface-nya persis `SecretCipher` yang dipakai `VaultStore` desktop | `importSignIn` nyata (cookie `browserSignInCookieFitsHost` saja, storage hanya origin persis, reload; SameSite wire→Playwright dipetakan); `prepareSecret` nyata (validasi target desktop, `vaultFillable` dari tipe field, `submit` tanpa secret di argumen); vault lokal `VaultService`+`VaultStore(openbot-vault-v1.json, cipher)` diteruskan ke `AgentService`. E2E `HEADLESS_BROWSER_LOGIN_OK` (16 asersi) + regresi tools/mask hijau. Batas tetap: takeover GUI no-op, connector password-manager desktop-only, `answerHttpSignIn` no-op | resolved | browser/vault | src/headless/headless-browser-host.ts, src/headless/server-main.ts, scripts/headless-browser-login-e2e.ts | 1x (2026-12-09) |
 | F-027 | User belum bisa membuka browser: error `http/404/team_api_error` | String itu format gateway (`team-webrtc-host-peer.ts:896`, code default bila body tanpa `code`). Satu-satunya 404 jalur buka-panel: `route-browser.ts` viewSessions — **`browserView` tidak pernah diteruskan ke `TeamApiServer` di headless** → selalu 404 `browserViewUnavailable`. Host juga tidak menyediakan `startView`/`dispatchViewInput`/`copyViewSelection`/`answerViewDialog` (stub null) | `BrowserViewGateway` desktop dibangun di `server-main` (authenticate via `teamStore.authenticate`) dan diteruskan sebagai `browserView`; host menyediakan keempat operasi nyata (polling screenshot JPEG ~150ms, mouse/keyboard Playwright, selection text, dialog handler F-025). E2E `HEADLESS_BROWSER_VIEW_OK` (10 asersi) + regresi login/tools/mask hijau | resolved | browser/team-api | src/headless/headless-browser-host.ts, src/headless/server-main.ts, scripts/headless-browser-view-e2e.ts | 1x (2026-12-09) |
 | F-028 | Setelah F-027 terpasang: desktop "Invalid browser view frame", APK "the live view of this page failed" | `startView` headless mulai `sequence = 0`; validator klien `decodeBrowserViewFrame` menolak `sequence < 1` → socket ditutup 1000 pada frame pertama. Gateway meng-encode ulang frame (magic OBV1 benar) — hanya sequence host yang salah | Sequence mulai 1; e2e kini round-trip tiap frame host lewat `encodeBrowserViewFrame`→`decodeBrowserViewFrame` (validator klien yang sama). `HEADLESS_BROWSER_VIEW_OK` seq0=1 | resolved | browser-view | src/headless/headless-browser-host.ts, scripts/headless-browser-view-e2e.ts | 1x (2026-12-09) |
+| F-029 | Log NAS: `[browser] GAGAL start: Target page, context or browser has been closed` lalu `siap` sesudahnya | Race `#ensureContext` tanpa penguncian: dua caller bersamaan sama-sama launch, saling menimpa `#browser`/`#context`, yang kalah ditutup saat dipakai | Satu `#launching` promise bersama (`??=` + finally reset); e2e konkuren 4× open bersamaan 4/4 berhasil, nol Target-closed | resolved | browser/headless | src/headless/headless-browser-host.ts, scripts/headless-browser-tools-e2e.ts | 1x (2026-12-09) |
 
 ## 5. Catatan sesi
+
+### 2026-12-09 - sesi (19) — Race launch Chromium F-029 selesai lokal
+- Log user: GAGAL (Target-closed) lalu siap — race `#ensureContext` tanpa lock, bukan kerusakan browser.
+- Perbaikan: `#launching` promise bersama; e2e 4× open konkuren 4/4.
+- Sisa: rebuild NAS; log startup kini satu baris siap.
 
 ### 2026-12-09 - sesi (18) — Frame live view sequence F-028 selesai lokal
 - User: masih belum bisa terbuka — desktop "Invalid browser view frame", APK "the live view of this page failed".
