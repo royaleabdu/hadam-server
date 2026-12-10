@@ -1,6 +1,6 @@
 # Progress
 
-> Catatan eksekusi. Diperbarui sampai 2026-12-09 (F-047, sesi 33). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
+> Catatan eksekusi. Diperbarui sampai 2026-12-10 (F-048, sesi 34). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
 
 ## Penyiapan dokumen — 2026-12-04
 - Status: tervalidasi (recon + arsitektur + PRD + design + tech stack + plan)
@@ -348,3 +348,11 @@ gates:
 ## Verifikasi NAS antrean audit — 2026-12-09 (sesi 33)
 - Log container: `HEADLESS_AUDIT_QUEUE_OK` penuh (H-02 default ditolak, `evaluate` jalan, on→42; M-03/L-02/M-04/M-09 ok; L-06 skip eksplisit di container).
 - Fix e2e `137d60c`: image tidak menyalin `.gitignore` sehingga asersi L-06 lama `ENOENT /app/.gitignore` — kini dilewati di container, diverifikasi di host via git. Bukan salah direktori pengguna.
+
+## Bug kuota tab browser: "sudah 8 browser digunakan" padahal tidak ada yang aktif — 2026-12-10 (sesi 34)
+- Status: tervalidasi lokal (NAS container pending); F-048
+- Laporan pengguna: memintai bot memakai browser selalu tertahan pesan kuota 8 tab + log `http/500/team_api_error`, padahal tidak ada agen yang memakai browser.
+- Akar (terverifikasi kode + subagent debug `ses_da27099ea`): `HeadlessBrowserHost` memakai satu Map tab global maks 8 (`DEFAULT_MAX_TABS`, env `HADAM_BROWSER_MAX_TABS`); satu-satunya reaper `releaseIdleTabs` hanya jalan dari `MemoryHold` saat memori tertekan dan mengecualikan tab `ownerThreadId=null`; tidak ada sweep berkala, tidak ada cleanup saat turn selesai, tidak ada listener page close/crash — tab yatim dari turn/thread selesai menumpuk selamanya; `#evictFor` menolak mengusir tab agen lain apa pun keadaannya → lockout persis teks errornya; lewat panel HTTP, `BrowserOperationError` tidak terklasifikasi dispatcher → 500 generik tanpa `code` → gateway menampilkannya sebagai `http/500/team_api_error`.
+- Fix (`ca6c347`): (1) sweep idle berkala di host (TTL 15 mnt selaras desktop, injectable `idleTabTtlMs`/`idleSweepMs`, timer di-unref + dibersihkan di `dispose()`); (2) `#evictFor` fallback: tab yatim agen lain (thread terbukti tidak running via running-set DB + idle melewati TTL, atau page mati) boleh digusur LRU sebelum menolak — thread running tetap dilindungi, running-set `null` (belum pernah di-feed) tidak menganggap tab ber-owner yatim; (3) prune page mati (`page.on("close")` + cek `isClosed()` sebelum quota check); (4) `releaseIdleTabs` eksplisit tetap tanpa TTL (argumen = bukti DB `readRunningTurnIds`) kini juga menyapu tab null-thread; (5) touch `lastUsedAt` pada operasi panel (`activate/navigate/loadUrl/reload/capturePreview`); (6) route `POST /v1/browser/open`: `BrowserOperationError` → `HttpError(409, pesan asli)`.
+- Bukti lokal: repro merah→hijau `HEADLESS_BROWSER_TAB_QUOTA_OK` (penuh tab yatim agen A → agen B open berhasil; tab thread-running TIDAK tergusur dan penolakan menyebut "tab limit"; reaper sapu yatim simpan ≥1; `window.close()` ditolak Chromium untuk page `newPage()` → bukti alternatif close_tab); regresi `HEADLESS_BROWSER_TOOLS_OK` (dengan `HADAM_BROWSER_RUN_SCRIPT=true` — tanpa env, `RUN_SCRIPT_STEP_LOG` memang gagal sejak sesi 32/H-02, pre-existing terverifikasi via stash baseline), `HEADLESS_BROWSER_VIEW_OK`, `HEADLESS_BROWSER_LOGIN_OK`, `HEADLESS_AUDIT_QUEUE_OK`; tsc terfilter bersih untuk kedua file disentuh.
+- Sisa: rebuild NAS + verifikasi container (`headless-browser-tab-quota-e2e.ts`) + uji nyata: minta bot browsing setelah tab lama dibiarkan. Workaround lama (restart server bersihkan semua tab; naikkan `HADAM_BROWSER_MAX_TABS`) tetap berlaku darurat.
