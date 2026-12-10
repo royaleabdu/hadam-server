@@ -1,6 +1,6 @@
 # Progress
 
-> Catatan eksekusi. Diperbarui sampai 2026-12-10 (F-048, sesi 34). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
+> Catatan eksekusi. Diperbarui sampai 2026-12-10 (F-048, sesi 35). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
 
 ## Penyiapan dokumen — 2026-12-04
 - Status: tervalidasi (recon + arsitektur + PRD + design + tech stack + plan)
@@ -356,3 +356,7 @@ gates:
 - Fix (`ca6c347`): (1) sweep idle berkala di host (TTL 15 mnt selaras desktop, injectable `idleTabTtlMs`/`idleSweepMs`, timer di-unref + dibersihkan di `dispose()`); (2) `#evictFor` fallback: tab yatim agen lain (thread terbukti tidak running via running-set DB + idle melewati TTL, atau page mati) boleh digusur LRU sebelum menolak — thread running tetap dilindungi, running-set `null` (belum pernah di-feed) tidak menganggap tab ber-owner yatim; (3) prune page mati (`page.on("close")` + cek `isClosed()` sebelum quota check); (4) `releaseIdleTabs` eksplisit tetap tanpa TTL (argumen = bukti DB `readRunningTurnIds`) kini juga menyapu tab null-thread; (5) touch `lastUsedAt` pada operasi panel (`activate/navigate/loadUrl/reload/capturePreview`); (6) route `POST /v1/browser/open`: `BrowserOperationError` → `HttpError(409, pesan asli)`.
 - Bukti lokal: repro merah→hijau `HEADLESS_BROWSER_TAB_QUOTA_OK` (penuh tab yatim agen A → agen B open berhasil; tab thread-running TIDAK tergusur dan penolakan menyebut "tab limit"; reaper sapu yatim simpan ≥1; `window.close()` ditolak Chromium untuk page `newPage()` → bukti alternatif close_tab); regresi `HEADLESS_BROWSER_TOOLS_OK` (dengan `HADAM_BROWSER_RUN_SCRIPT=true` — tanpa env, `RUN_SCRIPT_STEP_LOG` memang gagal sejak sesi 32/H-02, pre-existing terverifikasi via stash baseline), `HEADLESS_BROWSER_VIEW_OK`, `HEADLESS_BROWSER_LOGIN_OK`, `HEADLESS_AUDIT_QUEUE_OK`; tsc terfilter bersih untuk kedua file disentuh.
 - Sisa: rebuild NAS + verifikasi container (`headless-browser-tab-quota-e2e.ts`) + uji nyata: minta bot browsing setelah tab lama dibiarkan. Workaround lama (restart server bersihkan semua tab; naikkan `HADAM_BROWSER_MAX_TABS`) tetap berlaku darurat.
+
+## Verifikasi NAS fix kuota tab — 2026-12-10 (sesi 35)
+- Log container owner: `HEADLESS_BROWSER_TAB_QUOTA_OK` penuh — `ORPHAN_EVICTED_FOR_OTHER_AGENT`, `RELEASE_IDLE_CLEARS_ORPHANS`, `RUNNING_TAB_NOT_EVICTED_FOR_OTHER` (pesan "tab limit"), `RELEASE_IDLE_KEEPS_RUNNING`. Identik dengan bukti lokal.
+- Status F-048 kini: tervalidasi lokal + NAS container. Uji nyata (biarkan tab lama lalu minta bot browsing) tetap disarankan bila sempat; bila pesan kuota masih muncul, kirimkan log untuk ditelusuri. Workaround lama (restart / `HADAM_BROWSER_MAX_TABS`) tetap darurat.
