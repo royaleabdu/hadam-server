@@ -128,17 +128,26 @@ export async function routeBrowser(
     const ownerAgentId = nullableString(body, "ownerAgentId");
     if (ownerAgentId !== null && blockedAgentIds().has(ownerAgentId))
       throw new HttpError(404, sourceText("error.team.agentNotFound"));
-    return json(
-      201,
-      await runCauseEffect(
+    // F-048: kegagalan buka tab (mis. kuota penuh) adalah konflik keadaan,
+    // bukan 500 generik. BrowserOperationError dari host diterjemahkan ke
+    // HttpError 409 dengan pesan aslinya agar client menampilkan penyebab
+    // yang benar (dulu: http/500/team_api_error tanpa konteks).
+    let opened;
+    try {
+      opened = await runCauseEffect(
         browser.open(
           stringField(body, "url", false, INPUT_LIMITS.browserUrl),
           nullableString(body, "ownerThreadId"),
           ownerAgentId,
           focus,
         ),
-      ),
-    );
+      );
+    } catch (error) {
+      if (error instanceof HttpError) throw error;
+      const message = error instanceof Error ? error.message : sourceText("error.team.requestFailed");
+      throw new HttpError(409, message);
+    }
+    return json(201, opened);
   }
   if (method === "POST" && url.pathname === TEAM_API_ROUTES.browser.activate) {
     const body = await readJson(request);

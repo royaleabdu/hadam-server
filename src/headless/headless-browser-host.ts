@@ -27,6 +27,12 @@ const require = createRequire(join(globalRoot, "noop.cjs"));
 const { chromium } = require("playwright") as { chromium: any };
 
 const DEFAULT_MAX_TABS = 8;
+// F-048: tab yatim (thread owner selesai, page mati, atau tab panel tanpa
+// thread) tidak boleh mengunci kuota selamanya. Reaper berkala menutup tab
+// yang idle melewati TTL ini; di bawah tekanan tab limit, #evictFor juga
+// mengusir tab yatim milik agen lain (LRU) sebelum menolak open baru.
+const IDLE_TAB_TTL_MS = 15 * 60_000;
+const IDLE_TAB_SWEEP_MS = 60_000;
 const DEFAULT_VIEWPORT = { width: 1280, height: 800 };
 const SNAPSHOT_TEXT_LIMIT = 20_000;
 const CHROME_ARGS = ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"];
@@ -73,6 +79,12 @@ interface HeadlessTab {
 export interface HeadlessBrowserOptions {
   maxTabs?: number;
   viewport?: { width: number; height: number };
+  // F-048: TTL tab yatim untuk sweep berkala + eviction fallback. Default
+  // produksi 15 menit (selaras desktop IDLE_TAB_SLEEP_MS); e2e men-inject
+  // nilai kecil agar deterministik. TTL TIDAK berlaku untuk jalur eksplisit
+  // releaseIdleTabs (argumen = bukti running-set dari DB).
+  idleTabTtlMs?: number;
+  idleSweepMs?: number;
 }
 
 function textResult(value: unknown): DynamicToolResult {
@@ -90,6 +102,15 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
   readonly #maxTabs: number;
   readonly #viewport: { width: number; height: number };
   readonly #tabs = new Map<string, HeadlessTab>();
+  // F-048: reaper idle berkala (dipakai juga oleh releaseIdleTabs). Diatur di
+  // constructor, dibersihkan di dispose().
+  #idleSweep: ReturnType<typeof setInterval> | null = null;
+  // F-048: thread yang sedang running, di-feed oleh releaseIdleTabs dari
+  // MemoryHold (agent-service.readRunningTurnIds). null = belum pernah
+  // di-feed (tidak diketahui) — tab ber-owner TIDAK dianggap yatim saat itu;
+  // Set kosong = terbukti tidak ada thread running.
+  #runningThreads: Set<string> | null = null;
+  readonly #idleTabTtlMs: number;
   readonly #changeListeners = new Set<(tabs: BrowserTab[], activeTabId: string | null) => void>();
   readonly #controlListeners = new Set<(state: BrowserControlState) => void>();
   readonly #documentListeners = new Set<(tabId: string, documentIds: ReadonlySet<string>) => void>();
@@ -100,6 +121,13 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
   constructor(options: HeadlessBrowserOptions = {}) {
     this.#maxTabs = Math.max(1, options.maxTabs ?? DEFAULT_MAX_TABS);
     this.#viewport = options.viewport ?? DEFAULT_VIEWPORT;
+    this.#idleTabTtlMs = Math.max(0, options.idleTabTtlMs ?? IDLE_TAB_TTL_MS);
+    // F-048: sweep idle berkala agar tab yatim tidak menumpuk sampai kuota
+    // penuh. Timer di-unref supaya tidak menahan loop proses.
+    this.#idleSweep = setInterval(() => {
+      void this.#sweepIdleTabs().catch(() => undefined);
+    }, Math.max(1, options.idleSweepMs ?? IDLE_TAB_SWEEP_MS));
+    this.#idleSweep.unref();
   }
 
   // Satu launch bersama untuk semua caller. Tanpa penguncian ini, dua panggilan
@@ -273,15 +301,83 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
   }
 
   releaseIdleTabs(runningThreadIds: ReadonlySet<string>): Effect.Effect<void> {
-    return Effect.sync(() => {
-      for (const [id, tab] of [...this.#tabs.entries()]) {
-        if (tab.ownerThreadId && !runningThreadIds.has(tab.ownerThreadId) && this.#tabs.size > 1) {
-          void tab.page.close().catch(() => undefined);
-          this.#tabs.delete(id);
+    return Effect.tryPromise({
+      try: async () => {
+        // F-048: running-set dari DB (readRunningTurnIds) adalah bukti kuat
+        // sebuah thread sedang tidak berjalan — tab miliknya boleh ditutup
+        // langsung TANPA syarat TTL (perilaku lama jalur ini, kini juga
+        // mencakup tab tanpa owner thread). Sweep berkala di constructor
+        // menangani kasus umum tanpa tekanan memori dengan syarat TTL.
+        this.#runningThreads = new Set(runningThreadIds);
+        this.#pruneClosedPages();
+        for (const tab of [...this.#tabs.values()]) {
+          if (this.#tabs.size <= 1) break;
+          const orphan =
+            tab.ownerThreadId === null || !runningThreadIds.has(tab.ownerThreadId);
+          if (orphan) await this.#forgetTab(tab.id);
         }
+      },
+      catch: browserFailure,
+    }) as Effect.Effect<void>;
+  }
+
+  // F-048: tab yatim untuk SWEEP BERKALA = page sudah mati, atau thread
+  // owner-nya jelas tidak running (running set diketahui dari
+  // releaseIdleTabs) dan sudah idle melewati TTL, atau tab tanpa owner
+  // thread yang sudah idle melewati TTL. Tab baru-baru dipakai tidak
+  // pernah yatim di jalur ini.
+  #isOrphan(tab: HeadlessTab, now: number): boolean {
+    if (this.#pageClosed(tab)) return true;
+    if (now - tab.lastUsedAt < this.#idleTabTtlMs) return false;
+    if (tab.ownerThreadId !== null) return this.#runningThreads !== null && !this.#runningThreads.has(tab.ownerThreadId);
+    return true;
+  }
+
+  #pageClosed(tab: HeadlessTab): boolean {
+    try {
+      return typeof tab.page.isClosed === "function" && tab.page.isClosed();
+    } catch {
+      return true;
+    }
+  }
+
+  // Hapus satu tab dari registry + page + konteks privat bila terakhir.
+  // Dipakai reaper, eviction, dan listener page close — idempoten.
+  async #forgetTab(tabId: string): Promise<void> {
+    const tab = this.#tabs.get(tabId);
+    if (!tab) return;
+    this.#tabs.delete(tabId);
+    if (this.#activeTabId === tabId) this.#activeTabId = this.#tabs.keys().next().value ?? null;
+    await tab.page.close().catch(() => undefined);
+    const privateContext = tab.privateContext;
+    if (privateContext && ![...this.#tabs.values()].some((entry) => entry.privateContext === privateContext))
+      await privateContext.close().catch(() => undefined);
+    this.#emitChange();
+  }
+
+  // Buang tab yang page-nya sudah mati (window.close/crash) dari registry.
+  // Dipanggil sebelum quota check agar zombie tidak menghabiskan slot.
+  #pruneClosedPages(): void {
+    let removed = false;
+    for (const [id, tab] of [...this.#tabs.entries()]) {
+      if (this.#pageClosed(tab)) {
+        this.#tabs.delete(id);
+        if (this.#activeTabId === id) this.#activeTabId = this.#tabs.keys().next().value ?? null;
+        removed = true;
       }
-      this.#emitChange();
-    });
+    }
+    if (removed) this.#emitChange();
+  }
+
+  // Reaper berkala: tutup tab yatim yang idle melewati TTL instance.
+  // Menyisakan minimal 1 tab agar panel tidak kosong mendadak.
+  async #sweepIdleTabs(): Promise<void> {
+    this.#pruneClosedPages();
+    const now = Date.now();
+    for (const tab of [...this.#tabs.values()]) {
+      if (this.#tabs.size <= 1) break;
+      if (this.#isOrphan(tab, now)) await this.#forgetTab(tab.id);
+    }
   }
 
   async #collectElements(tab: HeadlessTab): Promise<any[]> {
@@ -424,6 +520,8 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
     ownerAgentId: string | null,
     privateContext?: any,
   ): Promise<HeadlessTab> {
+    // F-048: page mati (window.close/crash) jangan menghabiskan kuota.
+    this.#pruneClosedPages();
     if (this.#tabs.size >= this.#maxTabs) await this.#evictFor(ownerAgentId);
     const context = privateContext ?? (await this.#ensureContext());
     const page = await context.newPage();
@@ -439,6 +537,11 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
       lastUrl: url,
       ...(privateContext ? { privateContext } : {}),
     };
+    // F-048: page yang ditutup situs (window.close) atau crash harus keluar
+    // dari registry segera — dulu zombie-nya menghabiskan kuota selamanya.
+    page.on("close", () => {
+      void this.#forgetTab(tab.id).catch(() => undefined);
+    });
     // Dialog halaman (alert/confirm/prompt): tangkap agar handle_dialog bisa menjawab.
     // Tanpa handler, Playwright auto-dismiss — situs kehilangan state-nya.
     page.on("dialog", (dialog: any) => {
@@ -457,22 +560,34 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
     return tab;
   }
 
-  // Eviction aman: hanya tab milik agent yang sama (paling idle), atau tab tanpa
-  // owner. TIDAK PERNAH menutup tab agent lain — itu yang membuat bot saling
-  // mengusir dan akhirnya menyerah ke curl. Bila tidak ada yang boleh digusur,
-  // gagal dengan pesan jelas agar model menutup tabnya sendiri.
+  // Eviction (F-048): urutan korban = tab agen sendiri/tab tanpa owner
+  // (paling idle) -> tab YATIM agen lain (thread owner terbukti tidak
+  // running melalui running-set DB + idle melewati TTL, atau page mati).
+  // Dulu langkah kedua tidak ada: tab yatim agen lain yang menumpuk sampai
+  // 8 membuat setiap open agen lain ditolak meski tidak ada yang aktif.
+  // Tab yang baru-baru dipakai tidak pernah jadi korban langkah kedua, dan
+  // tab ber-owner tidak dianggap yatim bila running-set belum diketahui.
+  // Bila semua tab aktif, barulah gagal dengan pesan jelas.
   async #evictFor(ownerAgentId: string | null): Promise<void> {
-    const evictable = [...this.#tabs.values()]
-      .filter((tab) => tab.ownerAgentId === ownerAgentId || tab.ownerAgentId === null)
-      .sort((a, b) => a.lastUsedAt - b.lastUsedAt);
-    const victim = evictable[0];
+    this.#pruneClosedPages();
+    const now = Date.now();
+    const byIdle = (a: HeadlessTab, b: HeadlessTab) => a.lastUsedAt - b.lastUsedAt;
+    const all = [...this.#tabs.values()];
+    const own = all.filter((tab) => tab.ownerAgentId === ownerAgentId || tab.ownerAgentId === null).sort(byIdle);
+    const orphanOther = all
+      .filter(
+        (tab) =>
+          tab.ownerAgentId !== ownerAgentId &&
+          tab.ownerAgentId !== null &&
+          this.#isOrphan(tab, now),
+      )
+      .sort(byIdle);
+    const victim = own[0] ?? orphanOther[0];
     if (!victim)
       throw new Error(
-        `Browser is at its tab limit (${this.#maxTabs}) and every tab belongs to another agent. Close a tab with close_tab first, or open fewer pages at once.`,
+        `Browser is at its tab limit (${this.#maxTabs}) and every tab is in use by a running agent. Close a tab with close_tab first, or open fewer pages at once.`,
       );
-    await victim.page.close().catch(() => undefined);
-    this.#tabs.delete(victim.id);
-    if (this.#activeTabId === victim.id) this.#activeTabId = this.#tabs.keys().next().value ?? null;
+    await this.#forgetTab(victim.id);
   }
 
   #touch(tab: HeadlessTab): void {
@@ -1013,7 +1128,11 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
 
   activate(tabId: string): Effect.Effect<void, BrowserOperationError> {
     return Effect.sync(() => {
-      if (this.#tabs.has(tabId)) this.#activeTabId = tabId;
+      const tab = this.#tabs.get(tabId);
+      if (tab) {
+        this.#activeTabId = tabId;
+        this.#touch(tab);
+      }
     });
   }
 
@@ -1022,6 +1141,7 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
       try: async () => {
         const tab = this.#tabs.get(tabId);
         if (!tab) return;
+        this.#touch(tab);
         if (direction === "back") await tab.page.goBack({ timeout: 30_000 }).catch(() => undefined);
         else if (direction === "forward") await tab.page.goForward({ timeout: 30_000 }).catch(() => undefined);
       },
@@ -1033,7 +1153,10 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
     return Effect.tryPromise({
       try: async () => {
         const tab = this.#tabs.get(tabId);
-        if (tab) await tab.page.goto(url, { waitUntil: "load", timeout: 30_000 }).catch(() => undefined);
+        if (tab) {
+          this.#touch(tab);
+          await tab.page.goto(url, { waitUntil: "load", timeout: 30_000 }).catch(() => undefined);
+        }
       },
       catch: browserFailure,
     });
@@ -1043,7 +1166,10 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
     return Effect.tryPromise({
       try: async () => {
         const tab = this.#tabs.get(tabId);
-        if (tab) await tab.page.reload({ timeout: 30_000 }).catch(() => undefined);
+        if (tab) {
+          this.#touch(tab);
+          await tab.page.reload({ timeout: 30_000 }).catch(() => undefined);
+        }
       },
       catch: browserFailure,
     });
@@ -1057,6 +1183,7 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
       try: async () => {
         const tab = this.#tabs.get(tabId);
         if (!tab) throw new Error(`Unknown browser tab: ${tabId}`);
+        this.#touch(tab);
         const previous = { width: this.#viewport.width, height: this.#viewport.height };
         try {
           await tab.page.setViewportSize({ width: PREVIEW_WIDTH, height: PREVIEW_HEIGHT }).catch(() => undefined);
@@ -1477,6 +1604,10 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
   }
 
   async dispose(): Promise<void> {
+    if (this.#idleSweep) {
+      clearInterval(this.#idleSweep);
+      this.#idleSweep = null;
+    }
     for (const listener of this.#changeListeners) this.#changeListeners.delete(listener);
     for (const listener of this.#controlListeners) this.#controlListeners.delete(listener);
     for (const listener of this.#documentListeners) this.#documentListeners.delete(listener);
