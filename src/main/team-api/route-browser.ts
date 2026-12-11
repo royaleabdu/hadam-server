@@ -1,6 +1,7 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type BrowserControlState,
+  type BrowserTab,
   browserElementNotes,
   browserHttpSignInPrompts,
   canAdministerServer,
@@ -61,6 +62,39 @@ export interface BrowserRouteDependencies {
   blockedAgentIds: () => ReadonlySet<string>;
 }
 
+const TEAM_BROWSER_TAB_TITLE_LIMIT = 2_000;
+
+export function teamBrowserTabs(tabs: BrowserTab[]): BrowserTab[] {
+  return tabs.every(fitsTeamBrowserTab) ? tabs : tabs.map(teamBrowserTab);
+}
+
+function teamBrowserTab(tab: BrowserTab): BrowserTab {
+  if (fitsTeamBrowserTab(tab)) return tab;
+  return {
+    ...tab,
+    title: tab.title.length > TEAM_BROWSER_TAB_TITLE_LIMIT ? wholeCharactersCut(tab.title) : tab.title,
+    url: tab.url.length > INPUT_LIMITS.browserUrl ? urlOrigin(tab.url) : tab.url,
+  };
+}
+
+function fitsTeamBrowserTab(tab: BrowserTab): boolean {
+  return tab.title.length <= TEAM_BROWSER_TAB_TITLE_LIMIT && tab.url.length <= INPUT_LIMITS.browserUrl;
+}
+
+function wholeCharactersCut(text: string): string {
+  let cut = "";
+  for (const { segment } of new Intl.Segmenter().segment(text)) {
+    if (cut.length + segment.length > TEAM_BROWSER_TAB_TITLE_LIMIT) break;
+    cut += segment;
+  }
+  return cut;
+}
+
+function urlOrigin(url: string): string {
+  const origin = URL.parse(url)?.origin;
+  return origin && origin !== "null" ? origin : "";
+}
+
 export function hiddenTabTest(
   browser: Pick<TeamApiBrowser, "isPrivate" | "listTabs">,
   role: TeamRole | null | undefined,
@@ -107,14 +141,11 @@ export async function routeBrowser(
   };
 
   if (method === "GET" && url.pathname === TEAM_API_ROUTES.browser.tabs) {
-    return json(
-      200,
-      browser.listTabs().filter((tab) => !hidden(tab.id)),
-    );
+    return json(200, teamBrowserTabs(browser.listTabs().filter((tab) => !hidden(tab.id))));
   }
   if (method === "GET" && url.pathname === TEAM_API_ROUTES.browser.display) {
     const display = browser.getDisplayState();
-    const tabs = display.tabs.filter((tab) => !hidden(tab.id));
+    const tabs = teamBrowserTabs(display.tabs.filter((tab) => !hidden(tab.id)));
     const activeTabId = tabs.some((tab) => tab.id === display.activeTabId) ? display.activeTabId : null;
     return json(200, { tabs, activeTabId });
   }
@@ -147,7 +178,7 @@ export async function routeBrowser(
       const message = error instanceof Error ? error.message : sourceText("error.team.requestFailed");
       throw new HttpError(409, message);
     }
-    return json(201, opened);
+    return json(201, teamBrowserTab(opened));
   }
   if (method === "POST" && url.pathname === TEAM_API_ROUTES.browser.activate) {
     const body = await readJson(request);
