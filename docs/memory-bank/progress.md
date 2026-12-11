@@ -1,6 +1,6 @@
 # Progress
 
-> Catatan eksekusi. Diperbarui sampai 2026-12-11 (0.88 slice turn-continue, sesi 36). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
+> Catatan eksekusi. Diperbarui sampai 2026-12-11 (0.88 slice chat-records, sesi 37). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
 
 ## Penyiapan dokumen — 2026-12-04
 - Status: tervalidasi (recon + arsitektur + PRD + design + tech stack + plan)
@@ -368,3 +368,10 @@ gates:
 - Fix (`1a232eb`): bila server restart/crash di tengah turn untuk pesan **user** di own-chat dan belum ada jawaban agen di turn itu, recovery menaruh ulang pesan **sekali** (idempotency key) dengan catatan restart (`RESTARTED_MESSAGE_NOTE`, `personRetry`) dan menampilkan baris system `status.agent.restartContinues`; bila tidak bisa lanjut (sudah ada jawaban/tidak milik orang/provider-exit/plan/routine), baris `restartStopped` ditampilkan sekali per thread (`#restartNoticeThreads` + id deterministik). `restartedResultInput` kini diskriminan per sender kind: routine→`routine`, agent→`result`, user→`message`. `#restarted`/`#restartedTurnId` diekstrak di `mailbox-store`; proyeksi conversation + `mailbox-sync` memakai `restartedTurnId` untuk pesan user agar turn asal tetap terikat.
 - Bukti lokal: `HEADLESS_088_TURN_CONTINUE_OK` (requeue personRetry + idempotent refused + flag off tidak requeue + note per-kind) + regresi `MAILBOX_OK`, `channel-request-self-return-e2e` (exit 0, `requeuedAfterRestart: true`), `HEADLESS_087_BATCH1_OK` delta=108; tsc terfilter bersih 5 file backend; i18n typecheck exit 0. **Tidak ada perubahan registry/cap/migration** — delta V10 tetap 108.
 - Sisa: rebuild NAS + verifikasi container (`headless-088-turn-continue-e2e.ts`) + uji nyata (restart container di tengah turn agent, amati lanjut/notice). Slice berikutnya hanya bila diminta: chat-records (#2), workflow-builder, gemini-live-voice, dll.
+
+## Cherry-pick 0.88 slice 2: chat records tidak lagi memblokir start pesan — 2026-12-11 (sesi 37)
+- Status: tervalidasi lokal (NAS container pending); ref tetap v0.88.0 `8d840bf6c`
+- Pemicu: FIXED #2 dari changelog 0.88 (commit `961bc29ea`, #28178) — bug yang dialami pengguna upstream: kirim pesan gagal `UNIQUE constraint failed: projection_thread_activities.activity_id` di semua agen sampai ada aktivitas lain. Kedua file lokal (`conversation-writer.ts`, e2e compaction activities) byte-identical dengan basis patch upstream → port murni, tanpa drift.
+- Fix (`731ebf1`): baris activity `conversation.snapshot-updated` kini memakai `randomUUID()` (seperti baris lain) alih-alih key tetap `<eventType>:<sequence>` (`updateActivityId` dihapus); `supersedePreviousConversationUpdate` menghapus activity pendahulu via `thread_id + last_event_sequence` lewat index migrasi 70 (sama seperti compaction) — kini juga menghapus activity tulisan replay ber-key acak yang dulu terlewat. Baris lama ber-key tetap dibiarkan dan tidak lagi memblokir. Tanpa migrasi.
+- Bukti lokal: `thread-event-compaction-activities-e2e` PASS penuh termasuk dua checks baru upstream — `writesPastAStaleKeyedActivity` (tulis melewati baris key-bertahan di thread lain, baris itu tetap ada) dan `supersedeDeletesTheRandomKeyedActivity` — + regresi `HEADLESS_087_BATCH1_OK` delta=108 dan `HEADLESS_088_TURN_CONTINUE_OK`. tsc sisi mesin hanya noise `@types/node` lama (bukan dari slice). Diff-vs-ref kedua file kini nol.
+- Sisa: rebuild NAS + verifikasi container (`thread-event-compaction-activities-e2e.ts` — berat: ~20 dtk tanpa index). Berikutnya hanya bila diminta: workflow-builder, gemini-live-voice, usage-limit-event, dll.

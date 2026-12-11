@@ -9,7 +9,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - **Slug:** hadam
 - **Dibuat:** 2026-12-04
 - **Terakhir diperbarui:** 2026-12-10
-- **last_scanned_commit:** 1a232eb
+- **last_scanned_commit:** 731ebf1
 - **last_scanned_at:** 2026-12-11
 - **Pengelola:** faham-project
 
@@ -39,7 +39,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | `docs/audit-triage-2026-12-07.md` | audit triage | ada | 2026-12-09 | triase audit sesi ses_db08e2343 terhadap HEAD 94e6e3c; antrean fix aman (M-01/M-02/M-05/M-10/M-12/M-14 sebagian SELESAI â€” lihat sesi 6); triase ulang sesi 32: H-02/M-03/L-02/M-04(rotasi)/M-09(guard)/L-06 SELESAI, H-03/M-08 ditunda, M-11 dilewati, L-05 sudah tertangani |
 | `docs/tech-stack.md` | tech stack | ada | 2026-12-04 | |
 | `docs/implementation-plan.md` | plan (arsip historis) | selesai (Langkah 1–8 dieksekusi) | 2026-12-09 | BUKAN antrean kerja aktif; pekerjaan aktif dicatat di progress.md per slice |
-| `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-11 | log eksekusi s/d 0.88 slice turn-continue (sesi 36) |
+| `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-11 | log eksekusi s/d 0.88 slice chat-records (sesi 37) |
 | `docs/memory-bank/architecture.md` | memory-bank | ada | 2026-12-09 | peta file aktual |
 | `replica/recon.md` | recon | ada | 2026-12-04 | |
 | `replica/architecture.md` | architecture | ada | 2026-12-04 | |
@@ -198,6 +198,13 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - Bukti lokal: `HEADLESS_088_TURN_CONTINUE_OK` (11 asersi) + regresi `MAILBOX_OK`, `channel-request-self-return-e2e` exit 0, `HEADLESS_087_BATCH1_OK` delta=108; tsc terfilter bersih 5 file; i18n typecheck exit 0. Tanpa cap/migrasi baru.
 - Jebakan: `QueuedMessageReceipt.deliveries` adalah array objek `{id,...}` (bukan record) — e2e membaca `.deliveries[0].id`. Proyeksi conversation memakai `restartedTurnId` hanya untuk sender user (pola upstream).
 - Sisa: rebuild NAS + verifikasi container `headless-088-turn-continue-e2e.ts` + uji nyata (restart container di tengah turn). Berikutnya hanya bila diminta.
+
+### 2026-12-11 - sesi (37) — Cherry-pick 0.88 slice 2: chat-records fix
+- Commit runtime: `731ebf1`. HEAD `731ebf1` == `origin/main` (docs sesi ini menyusul sebagai commit terpisah). Ref tetap v0.88.0 `8d840bf6c`.
+- Pemicu: FIXED #2 changelog 0.88 (`961bc29ea`). Bug upstream: activity row `conversation.snapshot-updated` ber-key tetap `<eventType>:<sequence>`; bila baris itu sudah ada (rollback mengembalikan sequence), semua retry gagal `UNIQUE constraint failed` di semua agen sampai ada event lain.
+- Port murni (kedua file lokal byte-identical dengan basis upstream): `conversation-writer.ts` — activity memakai `randomUUID()` (`updateActivityId` dihapus); `supersedePreviousConversationUpdate` menghapus via `thread_id + last_event_sequence` (index migrasi 70) sehingga activity replay ber-key acak ikut terhapus; baris lama ber-key tetap dibiarkan. Tanpa migrasi/cap.
+- Bukti lokal: `thread-event-compaction-activities-e2e.ts` PASS 11/11 termasuk `writesPastAStaleKeyedActivity` + `supersedeDeletesTheRandomKeyedActivity`; regresi batch1 (delta=108) + turn-continue hijau. Diff-vs-ref kedua file kini nol. tsc sisi mesin hanya noise `@types/node` lama.
+- Sisa: rebuild NAS + verifikasi container (e2e compaction berat ~20 dtk tanpa index). Berikutnya hanya bila diminta: workflow-builder, gemini-live-voice, usage-limit-event, dll.
 
 ### 2026-12-09 - sesi (27) — Cherry-pick 0.87 Fase 3 slice 6: WhatsApp API-key agent connector + every-message
 - Commit runtime: `a4c30dd`. HEAD `a4c30dd` == `origin/main` (docs sesi ini menyusul sebagai commit terpisah).
