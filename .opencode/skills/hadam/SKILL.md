@@ -9,7 +9,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - **Slug:** hadam
 - **Dibuat:** 2026-12-04
 - **Terakhir diperbarui:** 2026-12-10
-- **last_scanned_commit:** b2f6ea1
+- **last_scanned_commit:** c47db52
 - **last_scanned_at:** 2026-12-11
 - **Pengelola:** faham-project
 
@@ -39,7 +39,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | `docs/audit-triage-2026-12-07.md` | audit triage | ada | 2026-12-09 | triase audit sesi ses_db08e2343 terhadap HEAD 94e6e3c; antrean fix aman (M-01/M-02/M-05/M-10/M-12/M-14 sebagian SELESAI â€” lihat sesi 6); triase ulang sesi 32: H-02/M-03/L-02/M-04(rotasi)/M-09(guard)/L-06 SELESAI, H-03/M-08 ditunda, M-11 dilewati, L-05 sudah tertangani |
 | `docs/tech-stack.md` | tech stack | ada | 2026-12-04 | |
 | `docs/implementation-plan.md` | plan (arsip historis) | selesai (Langkah 1–8 dieksekusi) | 2026-12-09 | BUKAN antrean kerja aktif; pekerjaan aktif dicatat di progress.md per slice |
-| `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-11 | log eksekusi s/d verifikasi NAS slice 1–4 (sesi 40) |
+| `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-11 | log eksekusi s/d 0.88 slice 5–8 (sesi 41–42) |
 | `docs/memory-bank/architecture.md` | memory-bank | ada | 2026-12-09 | peta file aktual |
 | `replica/recon.md` | recon | ada | 2026-12-04 | |
 | `replica/architecture.md` | architecture | ada | 2026-12-04 | |
@@ -226,6 +226,13 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - Log container owner: `HEADLESS_088_TURN_CONTINUE_OK`, compaction activities PASS 11/11, `HEADLESS_088_OPENCODE_FORMAT_OK`, `workflow-builder-e2e` PASS 15 step. Identik dengan bukti lokal.
 - Di Linux container, workflow-builder memakai shebang asli fake Codex (`command":"codex"`) — shim `.cmd` hanya di Windows. WARN `thread/name/set`/`turn/steer` = artefak fake Codex, bukan kegagalan.
 - Status slice 1–4: tervalidasi lokal + NAS container. Uji visual + re-pair APK pending di sisi pengguna.
+
+### 2026-12-11 - sesi (41–42) — Cherry-pick 0.88 slice 5–8 (slot, bigpage, usage-limit-event, Gemini Live) + usage band dilewati
+- Slice ter-push satu per satu (berhenti-cek sebelum tiap push): slot browser `8b88b17` (`647ef5939`), teks halaman besar `124be02` (`7cc1ce40a` pola CDP → Playwright + `elementsNote`), usage-limit-event `eaa9ad7` (`94655fe78` bagian server, cap V10), Gemini Live voice `c47db52` (`55cb56a5a` penuh server-side, cap V10, kunci headless dari env `HADAM_GEMINI_LIVE_KEY`).
+- **Usage savings band (`b9783e91a`) DILEWATI permanen**: 28 file semuanya UI/i18n/stories — nol permukaan server.
+- Bukti lokal per slice: `HEADLESS_088_BROWSER_SLOT_OK`, `HEADLESS_088_BROWSER_BIGPAGE_OK` (timeout `elementsNote` konstruksi-saja — Playwright cepat), `HEADLESS_088_USAGE_LIMIT_EVENT_OK`, `HEADLESS_088_GEMINI_LIVE_OK` (fake fetch token; tanpa kunci ditolak jujur) + regresi batch1 (delta kini **111**) + mailbox; contracts typecheck hijau.
+- Jebakan: `resetsAt` usage-limit = number epoch-ms; `store.createAgent` (bukan `createAgentProfile`) di e2e Gemini; `openbot-personality.ts` ikut ter-copy sebagai dependensi baru `gemini-live-voice.ts`.
+- Sisa: rebuild NAS + verifikasi container ke-4 e2e + **re-pair APK** (delta 109 → 111) + `HADAM_GEMINI_LIVE_KEY` bila mau voice dipakai.
 
 ### 2026-12-09 - sesi (27) — Cherry-pick 0.87 Fase 3 slice 6: WhatsApp API-key agent connector + every-message
 - Commit runtime: `a4c30dd`. HEAD `a4c30dd` == `origin/main` (docs sesi ini menyusul sebagai commit terpisah).
