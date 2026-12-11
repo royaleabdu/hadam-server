@@ -9,7 +9,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - **Slug:** hadam
 - **Dibuat:** 2026-12-04
 - **Terakhir diperbarui:** 2026-12-10
-- **last_scanned_commit:** b52ac6e
+- **last_scanned_commit:** 0ea01ce
 - **last_scanned_at:** 2026-12-11
 - **Pengelola:** faham-project
 
@@ -39,7 +39,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | `docs/audit-triage-2026-12-07.md` | audit triage | ada | 2026-12-09 | triase audit sesi ses_db08e2343 terhadap HEAD 94e6e3c; antrean fix aman (M-01/M-02/M-05/M-10/M-12/M-14 sebagian SELESAI â€” lihat sesi 6); triase ulang sesi 32: H-02/M-03/L-02/M-04(rotasi)/M-09(guard)/L-06 SELESAI, H-03/M-08 ditunda, M-11 dilewati, L-05 sudah tertangani |
 | `docs/tech-stack.md` | tech stack | ada | 2026-12-04 | |
 | `docs/implementation-plan.md` | plan (arsip historis) | selesai (Langkah 1–8 dieksekusi) | 2026-12-09 | BUKAN antrean kerja aktif; pekerjaan aktif dicatat di progress.md per slice |
-| `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-11 | log eksekusi s/d 0.88 slice format OpenCode (sesi 38) |
+| `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-11 | log eksekusi s/d 0.88 slice workflow-builder (sesi 39) |
 | `docs/memory-bank/architecture.md` | memory-bank | ada | 2026-12-09 | peta file aktual |
 | `replica/recon.md` | recon | ada | 2026-12-04 | |
 | `replica/architecture.md` | architecture | ada | 2026-12-04 | |
@@ -58,6 +58,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | Typecheck file disentuh (Windows) | `& "$env:APPDATA\npm\node_modules\bun\bin\bun.exe" x tsc --ignoreConfig --noEmit --skipLibCheck --module esnext --target es2024 --lib es2024,dom --moduleResolution bundler <file>` lalu filter nama file; error modul Electron-bound transitif = noise lama (verifikasi definitif runtime/container). `bun.ps1` terblokir execution policy — pakai bun.exe langsung | verified | 2026-12-09 |
 | E2E | `bun scripts/headless-*-e2e.ts` (33 script; browser butuh `PLAYWRIGHT_GLOBAL` lokal / di container `/usr/local/lib/node_modules`) | verified | 2026-12-10 |
 | E2E browser slice | `headless-browser-tools-e2e.ts`, `headless-browser-login-e2e.ts`, `headless-browser-view-e2e.ts`, `headless-browser-password-mask-e2e.ts`, `headless-browser-tab-quota-e2e.ts` | verified | 2026-12-10 |
+| E2E workflow-builder 0.88 | `scripts/workflow-builder-e2e.ts` (upstream, 15 step; Windows pakai shim `.cmd` fake Codex) | verified | 2026-12-11 |
 | E2E container NAS | `sudo docker exec hadam env -u HADAM_DATA_DIR bun /app/scripts/<e2e>.ts` (guard M-12 menolak `/data`) | verified | 2026-12-07 |
 | Build image | `docker compose -f docker/compose.yaml build` (node:24+bun+opencode-ai) | verified | 2026-12-04 (Synology x86_64) |
 | Run | Docker Synology; pairing APK via akun openbot.run; turn OpenCode | verified | 2026-12-04 |
@@ -212,6 +213,14 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - Port murni (diff byte-identical hunk upstream): `opencode-config.ts` — variabel `npm` di `providerEntry`, tiap entri model membawa `provider: { npm }`, field opsional `provider` di `OpenCodeModelEntry`. Jalur native Mistral/Groq tidak berubah (sama seperti upstream). Tanpa cap/migrasi.
 - Bukti lokal: `HEADLESS_088_OPENCODE_FORMAT_OK` (5 asersi via `openCodeConfigEnv`: compatible/anthropic/azure) + regresi batch1 (delta=108), turn-continue, mailbox-missing. E2E binary upstream tidak dijalankan lokal (butuh binary OpenCode 2.4.5) — bukti nyata di container NAS.
 - Sisa: rebuild NAS + verifikasi container `headless-088-opencode-format-e2e.ts`. Berikutnya hanya bila diminta.
+
+### 2026-12-11 - sesi (39) — Cherry-pick 0.88 slice 4: workflow-builder chat
+- Commit runtime: `0ea01ce`. HEAD `0ea01ce` == `origin/main` (docs sesi ini menyusul sebagai commit terpisah). Ref tetap v0.88.0 `8d840bf6c`. Migrasi kini 77.
+- Pemicu: NEW #1 changelog 0.88 (`7b3264867`) atas permintaan pemilik. Port server-side (36 file): kontrak `ipc-workflow-builder` + `workflow-builder-v1` (cap append V10 **sesudah** `WHATSAPP_AGENT_CONNECTOR_CAPABILITY` — akhir registry lokal; delta 108 → 109); `AgentService.open/send/setWorkflowBuilderRuntime` + agen builder `openbot-workflow-builder` (lazy via `getOrCreate`, instructions khusus, computerUse/memory/notifications off, tidak terhitung limit); thread-per-workflow (`workflowThread` + migrasi **0077** `workflow_id` + index unik parsial, schema-history ditambah 77); route `POST /v1/workflow-builder/{open,send,runtime}` (admin-only `requireAdmin`, gate cap 400 tanpa cap); builder disembunyikan dari daftar agen/peers/colors/voices/sync (`withoutWorkflowBuilder`/`#peerAgents`); `agentLevel` builder = `none` untuk non-admin; headless `server-main` meneruskan `workflowBuilder: agents`.
+- Yang tidak ikut: renderer WorkflowBuilder/cursor/canvas/css, preload, mock, i18n UI (headless tanpa renderer). `src/main/team-api/route-attention-queue.ts` upstream tidak ada padanannya di lokal 0.87 — hunk-nya dilewati.
+- Bukti lokal: `workflow-builder-e2e.ts` PASS 15 step (fake Codex; Windows pakai shim `.cmd` yang tertulis di harness — di container Linux jalur shebang asli dipakai) + probe schema (`workflow_id` + index + versi 77) + regresi batch1 (delta=109), workflow-channels, turn-continue, opencode-format; contracts typecheck exit 0.
+- Jebakan: decoder `workflowsEvent` membuang `agentId` (hunk `workflows-v1.ts` wajib ikut — tanpa itu owner tak melihat nama builder); `task` di `agent-tasks-v1` di-rename `agentTaskCodec` (ekspor untuk route builder); `getOrCreate` lokal memang sudah ada (agent-store) — jalur lazy aman.
+- Sisa: rebuild NAS + verifikasi container (`workflow-builder-e2e.ts`) + **re-pair APK** (cap berubah) + uji visual. Berikutnya hanya bila diminta: gemini-live-voice, usage-limit-event, slot browser, dll.
 
 ### 2026-12-09 - sesi (27) — Cherry-pick 0.87 Fase 3 slice 6: WhatsApp API-key agent connector + every-message
 - Commit runtime: `a4c30dd`. HEAD `a4c30dd` == `origin/main` (docs sesi ini menyusul sebagai commit terpisah).
