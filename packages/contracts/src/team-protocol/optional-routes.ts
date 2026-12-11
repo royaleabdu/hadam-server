@@ -104,6 +104,7 @@ import { INSTANCE_TRANSFER_CODECS } from "./instance-transfer-v1";
 import { LIBRARY_FOLDERS_CODECS } from "./library-folders-v1";
 import { ANDROID_LIVE_ACTIVITY_PUSH_CODECS } from "./live-activity-push-android-v1";
 import { LIVE_ACTIVITY_PUSH_CODECS } from "./live-activity-push-v1";
+import { GEMINI_LIVE_VOICE_CODECS } from "./gemini-live-voice-v1";
 import { LIVE_VOICE_ACCOUNT_CODECS } from "./live-voice-account-v1";
 import { LIVE_VOICE_CODECS } from "./live-voice-v1";
 import { LOCAL_SERVERS_CODECS } from "./local-servers-v1";
@@ -399,6 +400,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...SIDE_QUESTION_CODECS,
   ...LIVE_VOICE_CODECS,
   ...LIVE_VOICE_ACCOUNT_CODECS,
+  ...GEMINI_LIVE_VOICE_CODECS,
   ...VOICE_TRANSCRIPTION_CODECS,
   ...CLIENT_BROWSER_CODECS,
   ...BROWSER_PROFILES_CODECS,

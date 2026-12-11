@@ -15,6 +15,7 @@ import {
   type TeamCurrentCapability,
   teamCapabilitiesForProtocol,
 } from "@openbot/contracts/team-protocol/current";
+import type { GeminiLiveVoiceEvent } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
 import type { HostAppearanceEvent } from "@openbot/contracts/team-protocol/host-appearance-v1";
 import type { HostRestartEvent } from "@openbot/contracts/team-protocol/host-update-v1";
 import type { LiveVoiceEvent } from "@openbot/contracts/team-protocol/live-voice-v1";
@@ -111,6 +112,7 @@ export interface RemoteEventStreamOptions {
   onRemoteChatContent: (serverId: string, enabled: boolean) => void;
   onMachineAlert: (serverId: string, event: MachineAlertEvent) => void;
   onLiveVoice: (serverId: string, event: LiveVoiceEvent) => void;
+  onGeminiLive: (serverId: string, event: GeminiLiveVoiceEvent) => void;
   onOffline: (serverId: string) => void;
   onChanged: () => void;
   onEventsOpen: (serverId: string) => void;
@@ -136,6 +138,7 @@ export class RemoteEventStream {
   readonly #onRemoteChatContent: RemoteEventStreamOptions["onRemoteChatContent"];
   readonly #onMachineAlert: RemoteEventStreamOptions["onMachineAlert"];
   readonly #onLiveVoice: RemoteEventStreamOptions["onLiveVoice"];
+  readonly #onGeminiLive: RemoteEventStreamOptions["onGeminiLive"];
   readonly #onOffline: RemoteEventStreamOptions["onOffline"];
   readonly #onChanged: RemoteEventStreamOptions["onChanged"];
   readonly #onEventsOpen: RemoteEventStreamOptions["onEventsOpen"];
@@ -172,6 +175,7 @@ export class RemoteEventStream {
     this.#onRemoteChatContent = options.onRemoteChatContent;
     this.#onMachineAlert = options.onMachineAlert;
     this.#onLiveVoice = options.onLiveVoice;
+    this.#onGeminiLive = options.onGeminiLive;
     this.#onOffline = options.onOffline;
     this.#onChanged = options.onChanged;
     this.#onEventsOpen = options.onEventsOpen;
@@ -667,6 +671,8 @@ export class RemoteEventStream {
               this.#onMachineAlert(serverId, event);
             } else if (event.type === "live-voice") {
               this.#onLiveVoice(serverId, event);
+            } else if (event.type === "gemini-live-voice") {
+              this.#onGeminiLive(serverId, event);
             } else if (event.type === "client-browser-command") {
             } else {
               if (!agentEventsReady) {

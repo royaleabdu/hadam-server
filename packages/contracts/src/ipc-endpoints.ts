@@ -710,6 +710,13 @@ import type {
 } from "./ipc-terminal";
 import type { VaultImportResult, VaultSaveInput, VaultSecretRequest, VaultState, VaultTwoStepCodes } from "./ipc-vault";
 import type {
+  GeminiLiveAsk,
+  GeminiLiveEvent,
+  GeminiLiveKeyInput,
+  GeminiLiveSession,
+  GeminiLiveStart,
+  GeminiLiveStatus,
+  GeminiLiveStop,
   HostVoiceModel,
   HostVoiceModelChange,
   SpeechApiKeyInput,
@@ -1011,6 +1018,12 @@ export const IPC_ENDPOINTS = {
     startLive: scopedRequest<VoiceLiveStart, VoiceLiveSession>()("voice:start-live"),
     stopLive: request<VoiceLiveStop, void>()("voice:stop-live"),
     liveEvent: event<VoiceLiveEvent>()("voice:live-event"),
+    getGeminiLiveStatus: scopedQuery<GeminiLiveStatus>()("voice:get-gemini-live-status"),
+    setGeminiLiveKey: scopedRequest<GeminiLiveKeyInput, GeminiLiveStatus>()("voice:set-gemini-live-key"),
+    startGeminiLive: scopedRequest<GeminiLiveStart, GeminiLiveSession>()("voice:start-gemini-live"),
+    askGeminiLive: request<GeminiLiveAsk, void>()("voice:ask-gemini-live"),
+    stopGeminiLive: request<GeminiLiveStop, void>()("voice:stop-gemini-live"),
+    geminiLiveEvent: event<GeminiLiveEvent>()("voice:gemini-live-event"),
   },
   dynamicIsland: {
     getPreference: request<undefined, DynamicIslandPreference>()("dynamic-island:get-preference"),

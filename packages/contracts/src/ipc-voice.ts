@@ -559,6 +559,7 @@ export interface SpeechSettings {
   speed: SpeechSpeed;
   codexLive: boolean;
   codexLiveVoice: CodexLiveVoice | null;
+  geminiLive: boolean;
   turnPauseMs: VoiceTurnPause;
 }
 
@@ -571,6 +572,7 @@ export const DEFAULT_SPEECH_SETTINGS: SpeechSettings = {
   speed: 1,
   codexLive: false,
   codexLiveVoice: null,
+  geminiLive: false,
   turnPauseMs: VOICE_TURN_PAUSES[0],
 };
 
@@ -624,6 +626,46 @@ export type VoiceLiveEvent =
 export const VOICE_LIVE_LIMITS = {
   maximumSdpLength: 65_536,
 } as const;
+
+export const GEMINI_LIVE_PROVIDER_NAME = "Google Gemini";
+
+export interface GeminiLiveStatus {
+  available: boolean;
+}
+
+export interface GeminiLiveKeyInput {
+  key: string | null;
+}
+
+export interface GeminiLiveStart {
+  agentId: string;
+}
+
+export interface GeminiLiveSession {
+  sessionId: string;
+  token: string;
+  setup: string;
+}
+
+export interface GeminiLiveLine {
+  role: "user" | "assistant";
+  text: string;
+}
+
+export interface GeminiLiveAsk {
+  sessionId: string;
+  callId: string;
+  request: string;
+  heard: GeminiLiveLine[];
+}
+
+export interface GeminiLiveStop {
+  sessionId: string;
+}
+
+export type GeminiLiveEvent =
+  | { type: "answer"; sessionId: string; callId: string; success: boolean; text: string }
+  | { type: "ended"; sessionId: string; error: string | null };
 
 export interface SpeechModelStatus extends Omit<VoiceModelStatus, "modelId"> {
   modelId: SpeechModelId;

@@ -115,6 +115,7 @@ import type { TeamStore } from "../team-store";
 import type { VaultService } from "../vault-service";
 import type { VoiceOperationError } from "../voice-model-service";
 import type { WorkflowFileExporter } from "../workflow-file-export";
+import type { TeamApiGeminiLiveVoice } from "./route-gemini-live-voice";
 import type { WorkflowFoldersService } from "../workflow-folders-service";
 
 type TeamApiAgentMethods = Pick<
@@ -733,6 +734,7 @@ export interface TeamApiOptions {
   machine?: TeamApiMachine;
   backgroundProcesses?: TeamApiBackgroundProcesses;
   liveVoice?: TeamApiLiveVoice;
+  geminiLive?: TeamApiGeminiLiveVoice;
   voiceTranscription?: TeamApiVoiceTranscription;
   clientBrowser?: TeamApiClientBrowser;
   hostedSites?: TeamApiHostedSites;

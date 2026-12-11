@@ -14,6 +14,7 @@ import { RemoteWorkflowError } from "../main/remote-service-effects";
 import { isFinalClientError } from "../main/central-auth-manager";
 import { NodeTeamWebRtcBridge } from "./node-team-webrtc-bridge";
 import { HeadlessBrowserHost } from "./headless-browser-host";
+import { geminiLiveHost } from "../main/gemini-live-host";
 import { buildHeadlessAdminServices } from "./headless-admin-services";
 import { buildHeadlessWorkflows } from "./headless-workflow-services";
 import { createHeadlessCentralAuthManager } from "./account-access";
@@ -350,6 +351,11 @@ async function buildStack(): Promise<Stack> {
     },
     ...(process.env.HADAM_DEFAULT_PROVIDER ? { preferredProvider: process.env.HADAM_DEFAULT_PROVIDER as never } : {}),
     ...(process.env.HADAM_DEFAULT_MODEL ? { preferredModel: process.env.HADAM_DEFAULT_MODEL as never } : {}),
+    // 0.88 slice Gemini Live: kunci dari env NAS (tidak pernah di-commit).
+    // Tanpa env, available()=false dan route membalas jujur; fetch global
+    // (headless tanpa Electron net.fetch — pola sama dengan webhook domain).
+    geminiLiveKey: () => process.env.HADAM_GEMINI_LIVE_KEY?.trim() || null,
+    geminiLiveFetch: (input, init) => fetch(input as never, init as never),
   });
   await Effect.runPromise(agents.initialize());
 
@@ -531,6 +537,9 @@ async function buildStack(): Promise<Stack> {
     // 0.88 slice 4: tanpa ini kapabilitas workflow-builder-v1 mati (gate butuh
     // workflows + workflowBuilder) dan route /v1/workflow-builder/* membalas 400.
     workflowBuilder: agents as never,
+    // 0.88 slice Gemini Live: tanpa ini kapabilitas gemini-live-voice-v1 mati
+    // (gate di team-api-server) dan route /v1/gemini-live-voice/* membalas 400.
+    geminiLive: geminiLiveHost(agents, null) as never,
     events: eventsServices.events as never,
     // 0.87 Fase 3 slice 4: tanpa ini kapabilitas email-v1/email-multi-account-v1
     // mati dan halaman Email APK membalas serverTooOld.

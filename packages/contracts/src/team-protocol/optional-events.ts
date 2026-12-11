@@ -29,6 +29,7 @@ import { type HostAppearanceEvent, hostAppearanceEvent } from "./host-appearance
 import { type HostTurnLimitsEvent, hostTurnLimitsEvent } from "./host-turn-limits-events-v1";
 import { type HostRestartEvent, hostRestartEvent } from "./host-update-v1";
 import { type LibraryFoldersEvent, libraryFoldersEvent } from "./library-folders-events-v1";
+import { type GeminiLiveVoiceEvent, geminiLiveVoiceEvent } from "./gemini-live-voice-v1";
 import { type LiveVoiceEvent, liveVoiceEvent } from "./live-voice-v1";
 import { type MachineAlertEvent, machineAlertEvent } from "./machine-resources-v1";
 import { type MessagePinsEvent, messagePinsEvent } from "./message-pins-v1";
@@ -78,6 +79,7 @@ export type OptionalTeamEvent =
   | HostTurnLimitsEvent
   | LibraryFoldersEvent
   | LiveVoiceEvent
+  | GeminiLiveVoiceEvent
   | MachineAlertEvent
   | MessagePinsEvent
   | ModelSwitchErrorEvent
@@ -131,6 +133,7 @@ export function optionalTeamEvent(value: unknown, options?: OptionalTeamEventOpt
     hostTurnLimitsEvent(value) ??
     libraryFoldersEvent(value) ??
     liveVoiceEvent(value) ??
+    geminiLiveVoiceEvent(value) ??
     machineAlertEvent(value) ??
     messagePinsEvent(value) ??
     modelSwitchErrorEvent(value) ??
