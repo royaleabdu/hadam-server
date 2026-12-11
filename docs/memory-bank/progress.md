@@ -1,6 +1,6 @@
 # Progress
 
-> Catatan eksekusi. Diperbarui sampai 2026-12-10 (F-048, sesi 35). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
+> Catatan eksekusi. Diperbarui sampai 2026-12-11 (0.88 slice turn-continue, sesi 36). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
 
 ## Penyiapan dokumen — 2026-12-04
 - Status: tervalidasi (recon + arsitektur + PRD + design + tech stack + plan)
@@ -360,3 +360,11 @@ gates:
 ## Verifikasi NAS fix kuota tab — 2026-12-10 (sesi 35)
 - Log container owner: `HEADLESS_BROWSER_TAB_QUOTA_OK` penuh — `ORPHAN_EVICTED_FOR_OTHER_AGENT`, `RELEASE_IDLE_CLEARS_ORPHANS`, `RUNNING_TAB_NOT_EVICTED_FOR_OTHER` (pesan "tab limit"), `RELEASE_IDLE_KEEPS_RUNNING`. Identik dengan bukti lokal.
 - Status F-048 kini: tervalidasi lokal + NAS container. Uji nyata (biarkan tab lama lalu minta bot browsing) tetap disarankan bila sempat; bila pesan kuota masih muncul, kirimkan log untuk ditelusuri. Workaround lama (restart / `HADAM_BROWSER_MAX_TABS`) tetap darurat.
+
+## Cherry-pick 0.88 slice 1: turn-continue after restart — 2026-12-11 (sesi 36)
+- Status: tervalidasi lokal (NAS container pending); ref kini v0.88.0 `8d840bf6c`
+- Inventaris (§2 skill): rentang `v0.87.0..v0.88.0` = 1227 file, 265 file backend/contracts/main. **7 kapabilitas V10 baru** (append registry upstream): `host-shared-instructions-v1`, `credits-hold-own-v1`, `agent-thread-unread-v1`, `usage-limit-event-v1`, `google-apps-usage-v1`, `gemini-live-voice-v1`, `workflow-builder-v1`. **1 migrasi baru**: 0077 `agent-thread-workflow` (kolom `workflow_id` + index unik parsial) — milik workflow-builder saja.
+- Klasifikasi changelog (7 item): **Port** — "agent continues after restart" (`ba988c829`, backend murni 23 file; 5 file backend + EN i18n di-port; sisanya tidak ikut: changelog file, 16 locale non-EN memakai fallback EN). **Lewati** — workflow-builder chat (fitur besar 116 file, permukaan UI); Gemini Live voice (butuh key + UI Settings/Voice); Usage savings band (UI murni); sign-in domain typo (account API/server openbot.run, bukan host); long-chat scroll (renderer); hapus akun 30 hari (account server + D1, bukan host). Fix FIXED #2 (`961bc29ea` chat records) kompatibel dan kecil, tapi **tidak ikut kali ini** atas pilihan pemilik (satu slice).
+- Fix (`1a232eb`): bila server restart/crash di tengah turn untuk pesan **user** di own-chat dan belum ada jawaban agen di turn itu, recovery menaruh ulang pesan **sekali** (idempotency key) dengan catatan restart (`RESTARTED_MESSAGE_NOTE`, `personRetry`) dan menampilkan baris system `status.agent.restartContinues`; bila tidak bisa lanjut (sudah ada jawaban/tidak milik orang/provider-exit/plan/routine), baris `restartStopped` ditampilkan sekali per thread (`#restartNoticeThreads` + id deterministik). `restartedResultInput` kini diskriminan per sender kind: routine→`routine`, agent→`result`, user→`message`. `#restarted`/`#restartedTurnId` diekstrak di `mailbox-store`; proyeksi conversation + `mailbox-sync` memakai `restartedTurnId` untuk pesan user agar turn asal tetap terikat.
+- Bukti lokal: `HEADLESS_088_TURN_CONTINUE_OK` (requeue personRetry + idempotent refused + flag off tidak requeue + note per-kind) + regresi `MAILBOX_OK`, `channel-request-self-return-e2e` (exit 0, `requeuedAfterRestart: true`), `HEADLESS_087_BATCH1_OK` delta=108; tsc terfilter bersih 5 file backend; i18n typecheck exit 0. **Tidak ada perubahan registry/cap/migration** — delta V10 tetap 108.
+- Sisa: rebuild NAS + verifikasi container (`headless-088-turn-continue-e2e.ts`) + uji nyata (restart container di tengah turn agent, amati lanjut/notice). Slice berikutnya hanya bila diminta: chat-records (#2), workflow-builder, gemini-live-voice, dll.

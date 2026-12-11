@@ -81,6 +81,8 @@
 | `scripts/headless-ice-restart-e2e.ts` | regresi ICE headless: re-offer dari API + sinyal `ice-restart`, data mengalir sesudahnya, ICE servers refresh saat `ready` |
 | `scripts/headless-audit-queue-e2e.ts` | regresi antrean audit sesi 32: H-02 gate `run_script` (default ditolak, `evaluate` jalan, on→hasil), M-03 drain discipline, L-02/M-04/M-09 sumber, L-06 ignore (skip di container — image tanpa `.gitignore`) |
 | `scripts/headless-browser-tab-quota-e2e.ts` | regresi F-048: kuota penuh tab yatim agen lain tergusur (bukan ditolak), tab thread-running tidak tergusur, `releaseIdleTabs` sapu yatim + simpan ≥1, window.close ditolak Chromium → bukti alternatif close_tab |
+| `src/backend/agent/boot-recovery.ts` + `mailbox-store.ts` (`requeueAfterRestart` `personRetry`, `#restarted`/`#restartedTurnId`) + `delivery-content.ts` (`restartedResultInput` per-kind) + `mailbox-sync.ts` | turn-continue after restart upstream 0.88 (slice `ba988c829`): pesan user own-chat di-requeue sekali dengan catatan restart + baris `restartContinues`, atau notice `restartStopped` sekali per thread |
+| `scripts/headless-088-turn-continue-e2e.ts` | regresi turn-continue: enqueue user → running → requeue (flag) + idempotent refused + flag off tidak requeue + note per-kind |
 | `scripts/headless-vercel-provider-e2e.ts` | regresi provider Vercel: deskriptor `vercel` + driver Pi + extension gateway (Bearer, tanpa kunci asli) |
 | `scripts/headless-mcp-e2e.ts` | regresi MCP headless: cap `mcp-servers-v1`, list GET 200, save 200 (server baru `id: ""`), list menampilkan server baru; wiring dari builder produksi |
 | `src/backend/storage-usage.ts` | scanner/service storage upstream (dipakai headless bila `storageSources` diberikan) |

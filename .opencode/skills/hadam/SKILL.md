@@ -9,8 +9,8 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - **Slug:** hadam
 - **Dibuat:** 2026-12-04
 - **Terakhir diperbarui:** 2026-12-10
-- **last_scanned_commit:** 558db47
-- **last_scanned_at:** 2026-12-10
+- **last_scanned_commit:** 1a232eb
+- **last_scanned_at:** 2026-12-11
 - **Pengelola:** faham-project
 
 > Skill ini adalah memori project. Dokumen produksi tetap di `docs/` dan dikelola lewat `opencode-coding-sop`.
@@ -39,7 +39,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | `docs/audit-triage-2026-12-07.md` | audit triage | ada | 2026-12-09 | triase audit sesi ses_db08e2343 terhadap HEAD 94e6e3c; antrean fix aman (M-01/M-02/M-05/M-10/M-12/M-14 sebagian SELESAI â€” lihat sesi 6); triase ulang sesi 32: H-02/M-03/L-02/M-04(rotasi)/M-09(guard)/L-06 SELESAI, H-03/M-08 ditunda, M-11 dilewati, L-05 sudah tertangani |
 | `docs/tech-stack.md` | tech stack | ada | 2026-12-04 | |
 | `docs/implementation-plan.md` | plan (arsip historis) | selesai (Langkah 1–8 dieksekusi) | 2026-12-09 | BUKAN antrean kerja aktif; pekerjaan aktif dicatat di progress.md per slice |
-| `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-10 | log eksekusi s/d F-048 (sesi 34) |
+| `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-11 | log eksekusi s/d 0.88 slice turn-continue (sesi 36) |
 | `docs/memory-bank/architecture.md` | memory-bank | ada | 2026-12-09 | peta file aktual |
 | `replica/recon.md` | recon | ada | 2026-12-04 | |
 | `replica/architecture.md` | architecture | ada | 2026-12-04 | |
@@ -63,7 +63,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | Run | Docker Synology; pairing APK via akun openbot.run; turn OpenCode | verified | 2026-12-04 |
 | Custom LLM | provider custom OpenAI-compatible (env HADAM_CUSTOM_PROVIDER_*) | verified | 2026-12-04 |
 | Browser env | `HADAM_HEADLESS_BROWSER` (default on), `HADAM_BROWSER_MAX_TABS` (default 8), `HADAM_BROWSER_DEBUG=true` untuk log koleksi elemen | verified | 2026-12-09 |
-| Cherry-pick upstream | `.openbot-ref` v0.87.0 (`9282027f8`, detached, read-only); diff per file vs ref, port manual satu slice satu commit, bukti lokal sebelum push; JANGAN merge penuh, JANGAN edit migrasi released (append saja) | verified | 2026-12-09 |
+| Cherry-pick upstream | `.openbot-ref` v0.88.0 (`8d840bf6c`, detached, read-only); diff per file vs ref, port manual satu slice satu commit, bukti lokal sebelum push; JANGAN merge penuh, JANGAN edit migrasi released (append saja) | verified | 2026-12-11 |
 
 ## 3. Keputusan penting
 
@@ -190,6 +190,14 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 ### 2026-12-10 - sesi (35) — Verifikasi NAS fix kuota tab (F-048)
 - Log container owner: `HEADLESS_BROWSER_TAB_QUOTA_OK` penuh — `ORPHAN_EVICTED_FOR_OTHER_AGENT`, `RELEASE_IDLE_CLEARS_ORPHANS tabs=1`, `CLOSED_PAGE_PRUNED ok=true` (jalur alternatif close_tab; `window.close()` ditolak Chromium), `RUNNING_TAB_NOT_EVICTED_FOR_OTHER` dengan pesan "tab limit", `RELEASE_IDLE_KEEPS_RUNNING`. Identik dengan bukti lokal.
 - Status F-048: tervalidasi lokal + NAS container. Uji nyata (tab lama dibiarkan lalu bot browsing) tetap disarankan bila sempat.
+
+### 2026-12-11 - sesi (36) — Cherry-pick 0.88 slice 1: turn-continue after restart
+- Commit runtime: `1a232eb`. HEAD `1a232eb` == `origin/main` (docs sesi ini menyusul sebagai commit terpisah). Ref di-checkout ke v0.88.0 `8d840bf6c`.
+- Inventaris 0.88 (`v0.87.0..v0.88.0`, 1227 file): 7 cap V10 baru (`host-shared-instructions`, `credits-hold-own`, `agent-thread-unread`, `usage-limit-event`, `google-apps-usage`, `gemini-live-voice`, `workflow-builder`) + migrasi 0077 (milik workflow-builder). Atas pilihan pemilik (turn-continue saja): workflow-builder chat (116 file, UI), Gemini Live voice (key+UI), Usage band (UI), sign-in typo (account API), long-chat scroll (renderer), hapus akun (account server/D1) **dilewati**; chat-records fixed #2 (`961bc29ea`) kompatibel tapi **tidak ikut kali ini**.
+- Port `ba988c829` (backend murni): `boot-recovery` — pesan user own-chat yang turn-nya terpotong restart di-requeue sekali (`personRetry`) + baris system `restartContinues`, atau notice `restartStopped` sekali per thread; `mailbox-store` — guard `personRetry` (sender user, tanpa channelId) + helper `#restarted`/`#restartedTurnId` + proyeksi `restartedTurnId` untuk pesan user; `delivery-content` — diskriminan note per-kind (routine/result/message); `drain-scheduler`/`mailbox-sync` — wiring; i18n EN `status.agent.restart*` (locale lain fallback EN).
+- Bukti lokal: `HEADLESS_088_TURN_CONTINUE_OK` (11 asersi) + regresi `MAILBOX_OK`, `channel-request-self-return-e2e` exit 0, `HEADLESS_087_BATCH1_OK` delta=108; tsc terfilter bersih 5 file; i18n typecheck exit 0. Tanpa cap/migrasi baru.
+- Jebakan: `QueuedMessageReceipt.deliveries` adalah array objek `{id,...}` (bukan record) — e2e membaca `.deliveries[0].id`. Proyeksi conversation memakai `restartedTurnId` hanya untuk sender user (pola upstream).
+- Sisa: rebuild NAS + verifikasi container `headless-088-turn-continue-e2e.ts` + uji nyata (restart container di tengah turn). Berikutnya hanya bila diminta.
 
 ### 2026-12-09 - sesi (27) — Cherry-pick 0.87 Fase 3 slice 6: WhatsApp API-key agent connector + every-message
 - Commit runtime: `a4c30dd`. HEAD `a4c30dd` == `origin/main` (docs sesi ini menyusul sebagai commit terpisah).
