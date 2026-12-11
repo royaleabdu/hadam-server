@@ -1066,6 +1066,7 @@ function registerIpcHandlers({
     ...routineIpcHandlers({ service, remoteServers }),
     ...workflowIpcHandlers({
       workflows,
+      builder: service,
       host,
       events,
       github: workflowGitHub,

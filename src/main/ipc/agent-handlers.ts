@@ -52,6 +52,7 @@ import {
   withModelListings,
   withSteeringModels,
   withUsageCredits,
+  withoutWorkflowBuilder,
   withWorkspaceOnlyLimit,
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
@@ -681,7 +682,7 @@ export function agentIpcHandlers({
         remote: (input, serverId) => runCauseEffect(remoteServers.setAgentNotificationLevel(serverId, input)),
       }),
       listAgents: scopedQueryHandler({
-        local: () => service.listAgents(),
+        local: () => withoutWorkflowBuilder(service.listAgents()),
         remote: (serverId) =>
           runCauseEffect(
             Effect.all(

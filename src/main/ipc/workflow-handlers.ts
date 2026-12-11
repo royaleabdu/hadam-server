@@ -1,7 +1,11 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
+  type ConversationMessageSender,
   fillWorkflowFileExport,
+  parseOpenWorkflowBuilderInput,
+  parseSendWorkflowBuilderInput,
+  parseSetWorkflowBuilderRuntimeInput,
   parseWorkflowFolderAction,
   WORKFLOW_MEDIA_CATALOG_MAX,
   type WorkflowFileHostExport,
@@ -10,6 +14,10 @@ import {
   type WorkflowMediaCredits,
   type WorkflowMediaProviders,
 } from "@openbot/contracts/ipc";
+import {
+  WORKFLOW_BUILDER_CAPABILITY,
+  WORKFLOW_BUILDER_ROUTES,
+} from "@openbot/contracts/team-protocol/workflow-builder-v1";
 import {
   WORKFLOW_FOLDERS_CAPABILITY,
   WORKFLOW_FOLDERS_ROUTES,
@@ -150,7 +158,8 @@ interface WorkflowRemoteServers {
       | typeof WORKFLOWS_STEP_SETTINGS_CAPABILITY
       | typeof WORKFLOWS_PAUSE_CAPABILITY
       | typeof WORKFLOWS_PORTABLE_CAPABILITY
-      | typeof WORKFLOW_FOLDERS_CAPABILITY,
+      | typeof WORKFLOW_FOLDERS_CAPABILITY
+      | typeof WORKFLOW_BUILDER_CAPABILITY,
   ): boolean;
   request<T>(
     serverId: string,
@@ -165,10 +174,12 @@ interface WorkflowRemoteServers {
 
 interface WorkflowSpotHost {
   setWorkflowSpot(input: WorkflowSpotInput): void;
+  conversationSender(): ConversationMessageSender | undefined;
 }
 
 interface WorkflowIpcDependencies {
   workflows: WorkflowsHandle;
+  builder: Pick<AgentService, "openWorkflowBuilder" | "sendWorkflowBuilder" | "setWorkflowBuilderRuntime">;
   host: WorkflowSpotHost;
   events: Pick<HostEventsService, "rotateWorkflowSecret">;
   github: WorkflowGitHubDirectory;
@@ -181,6 +192,7 @@ interface WorkflowIpcDependencies {
 
 export function workflowIpcHandlers({
   workflows,
+  builder,
   host,
   events,
   github,
@@ -203,6 +215,11 @@ export function workflowIpcHandlers({
   }
   function remoteGitHub<T>(serverId: string, path: string, decoder: ResponseDecoder<T>, body: unknown): Promise<T> {
     if (!remoteServers.supportsCapability(serverId, WORKFLOWS_GITHUB_CAPABILITY))
+      throw new Error(sourceText("error.workflow.serverTooOld"));
+    return remote(serverId, path, decoder, body);
+  }
+  function remoteBuilder<T>(serverId: string, path: string, decoder: ResponseDecoder<T>, body: unknown): Promise<T> {
+    if (!remoteServers.supportsCapability(serverId, WORKFLOW_BUILDER_CAPABILITY))
       throw new Error(sourceText("error.workflow.serverTooOld"));
     return remote(serverId, path, decoder, body);
   }
@@ -451,6 +468,21 @@ export function workflowIpcHandlers({
       setSpot: eventPayloadHandler(agentRequest(decodeWorkflowSpotInput), (event, { serverId, payload }) =>
         spotWindows.set(event.sender, serverId, payload),
       ),
+      builderOpen: scopedHandler(parseOpenWorkflowBuilderInput, {
+        local: (input) => runCauseEffect(builder.openWorkflowBuilder(input)),
+        remote: (input, serverId) =>
+          remoteBuilder(serverId, WORKFLOW_BUILDER_ROUTES.open, decodeRemoteWorkflowBuilderSession, input),
+      }),
+      builderSend: scopedHandler(parseSendWorkflowBuilderInput, {
+        local: (input) => runCauseEffect(builder.sendWorkflowBuilder(input, host.conversationSender())),
+        remote: (input, serverId) =>
+          remoteBuilder(serverId, WORKFLOW_BUILDER_ROUTES.send, decodeRemoteAgentTask, input),
+      }),
+      builderRuntime: scopedHandler(parseSetWorkflowBuilderRuntimeInput, {
+        local: (input) => runCauseEffect(builder.setWorkflowBuilderRuntime(input)),
+        remote: (input, serverId) =>
+          remoteBuilder(serverId, WORKFLOW_BUILDER_ROUTES.runtime, decodeRemoteWorkflowBuilderSession, input),
+      }),
     },
   };
 

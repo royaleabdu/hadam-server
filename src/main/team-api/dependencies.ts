@@ -366,6 +366,11 @@ export interface TeamApiSidebarPins {
   subscribe(listener: (memberId: string) => void): () => void;
 }
 
+export type TeamApiWorkflowBuilder = Pick<
+  AgentService,
+  "openWorkflowBuilder" | "sendWorkflowBuilder" | "setWorkflowBuilderRuntime"
+>;
+
 export type TeamApiAgentTasks = Pick<
   AgentService,
   | "listAgents"
@@ -736,6 +741,7 @@ export interface TeamApiOptions {
   instanceTransfer?: TeamApiInstanceTransfer;
   routineFlows?: TeamApiRoutineFlows;
   workflows?: TeamApiWorkflows;
+  workflowBuilder?: TeamApiWorkflowBuilder;
   crm?: TeamApiCrm;
   email?: TeamApiEmail;
   hiddenAgents?: TeamApiHiddenAgents;

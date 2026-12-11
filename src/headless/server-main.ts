@@ -528,6 +528,9 @@ async function buildStack(): Promise<Stack> {
     providerHostSignIns: signInRelay.providerHostSignIns as never,
     providerAccounts: signInRelay.providerAccounts as never,
     workflows: workflows as never,
+    // 0.88 slice 4: tanpa ini kapabilitas workflow-builder-v1 mati (gate butuh
+    // workflows + workflowBuilder) dan route /v1/workflow-builder/* membalas 400.
+    workflowBuilder: agents as never,
     events: eventsServices.events as never,
     // 0.87 Fase 3 slice 4: tanpa ini kapabilitas email-v1/email-multi-account-v1
     // mati dan halaman Email APK membalas serverTooOld.

@@ -46,6 +46,7 @@ export interface AgentThreadRecord {
   closedAt: string | null;
   branch: AgentThreadBranch | null;
   routineId: string | null;
+  workflowId: string | null;
 }
 
 interface AgentThreadBranch {
@@ -70,6 +71,7 @@ export interface AgentThreadInput {
   title: string;
   titleSource: Exclude<AgentThreadTitleSource, "user">;
   routineId?: string;
+  workflowId?: string;
 }
 
 const SELECT_THREAD = "SELECT *, COALESCE(legacy_task_id, thread_id) AS task_id FROM projection_agent_threads";
@@ -95,6 +97,15 @@ export class AgentThreadStore {
       this.#database.connection
         .prepare(`${SELECT_THREAD} WHERE agent_id = ? AND routine_id = ?`)
         .get(agentId, routineId),
+    );
+    return row ? decodeThread(row) : null;
+  }
+
+  threadForWorkflow(agentId: string, workflowId: string): AgentThreadRecord | null {
+    const row = databaseRow(
+      this.#database.connection
+        .prepare(`${SELECT_THREAD} WHERE agent_id = ? AND workflow_id = ?`)
+        .get(agentId, workflowId),
     );
     return row ? decodeThread(row) : null;
   }
@@ -390,8 +401,8 @@ export class AgentThreadStore {
         db.prepare(
           `INSERT INTO projection_agent_threads
              (thread_id, agent_id, legacy_task_id, origin, title, title_source, outcome, error, created_at,
-              updated_at, archived_at, last_event_sequence, routine_id)
-           VALUES (?, ?, NULL, ?, ?, ?, NULL, NULL, ?, ?, NULL, ?, ?)`,
+              updated_at, archived_at, last_event_sequence, routine_id, workflow_id)
+           VALUES (?, ?, NULL, ?, ?, ?, NULL, NULL, ?, ?, NULL, ?, ?, ?)`,
         ).run(
           threadId,
           input.agentId,
@@ -402,6 +413,7 @@ export class AgentThreadStore {
           now,
           sequence,
           input.routineId ?? null,
+          input.workflowId ?? null,
         );
         return null;
       },
@@ -603,5 +615,6 @@ function decodeThread(row: DynamicRecord): AgentThreadRecord {
         ? { sourceThreadId, sourceMessageId, throughMessageId }
         : null,
     routineId: optionalStringColumn(row, "routine_id"),
+    workflowId: optionalStringColumn(row, "workflow_id"),
   };
 }
