@@ -9,7 +9,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - **Slug:** hadam
 - **Dibuat:** 2026-12-04
 - **Terakhir diperbarui:** 2026-12-10
-- **last_scanned_commit:** 0ea01ce
+- **last_scanned_commit:** b2f6ea1
 - **last_scanned_at:** 2026-12-11
 - **Pengelola:** faham-project
 
@@ -39,7 +39,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | `docs/audit-triage-2026-12-07.md` | audit triage | ada | 2026-12-09 | triase audit sesi ses_db08e2343 terhadap HEAD 94e6e3c; antrean fix aman (M-01/M-02/M-05/M-10/M-12/M-14 sebagian SELESAI â€” lihat sesi 6); triase ulang sesi 32: H-02/M-03/L-02/M-04(rotasi)/M-09(guard)/L-06 SELESAI, H-03/M-08 ditunda, M-11 dilewati, L-05 sudah tertangani |
 | `docs/tech-stack.md` | tech stack | ada | 2026-12-04 | |
 | `docs/implementation-plan.md` | plan (arsip historis) | selesai (Langkah 1–8 dieksekusi) | 2026-12-09 | BUKAN antrean kerja aktif; pekerjaan aktif dicatat di progress.md per slice |
-| `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-11 | log eksekusi s/d 0.88 slice workflow-builder (sesi 39) |
+| `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-11 | log eksekusi s/d verifikasi NAS slice 1–4 (sesi 40) |
 | `docs/memory-bank/architecture.md` | memory-bank | ada | 2026-12-09 | peta file aktual |
 | `replica/recon.md` | recon | ada | 2026-12-04 | |
 | `replica/architecture.md` | architecture | ada | 2026-12-04 | |
@@ -221,6 +221,11 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - Bukti lokal: `workflow-builder-e2e.ts` PASS 15 step (fake Codex; Windows pakai shim `.cmd` yang tertulis di harness — di container Linux jalur shebang asli dipakai) + probe schema (`workflow_id` + index + versi 77) + regresi batch1 (delta=109), workflow-channels, turn-continue, opencode-format; contracts typecheck exit 0.
 - Jebakan: decoder `workflowsEvent` membuang `agentId` (hunk `workflows-v1.ts` wajib ikut — tanpa itu owner tak melihat nama builder); `task` di `agent-tasks-v1` di-rename `agentTaskCodec` (ekspor untuk route builder); `getOrCreate` lokal memang sudah ada (agent-store) — jalur lazy aman.
 - Sisa: rebuild NAS + verifikasi container (`workflow-builder-e2e.ts`) + **re-pair APK** (cap berubah) + uji visual. Berikutnya hanya bila diminta: gemini-live-voice, usage-limit-event, slot browser, dll.
+
+### 2026-12-11 - sesi (40) — Verifikasi NAS 0.88 slice 1–4
+- Log container owner: `HEADLESS_088_TURN_CONTINUE_OK`, compaction activities PASS 11/11, `HEADLESS_088_OPENCODE_FORMAT_OK`, `workflow-builder-e2e` PASS 15 step. Identik dengan bukti lokal.
+- Di Linux container, workflow-builder memakai shebang asli fake Codex (`command":"codex"`) — shim `.cmd` hanya di Windows. WARN `thread/name/set`/`turn/steer` = artefak fake Codex, bukan kegagalan.
+- Status slice 1–4: tervalidasi lokal + NAS container. Uji visual + re-pair APK pending di sisi pengguna.
 
 ### 2026-12-09 - sesi (27) — Cherry-pick 0.87 Fase 3 slice 6: WhatsApp API-key agent connector + every-message
 - Commit runtime: `a4c30dd`. HEAD `a4c30dd` == `origin/main` (docs sesi ini menyusul sebagai commit terpisah).
