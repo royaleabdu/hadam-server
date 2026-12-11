@@ -9,7 +9,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - **Slug:** hadam
 - **Dibuat:** 2026-12-04
 - **Terakhir diperbarui:** 2026-12-10
-- **last_scanned_commit:** 731ebf1
+- **last_scanned_commit:** b52ac6e
 - **last_scanned_at:** 2026-12-11
 - **Pengelola:** faham-project
 
@@ -39,7 +39,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | `docs/audit-triage-2026-12-07.md` | audit triage | ada | 2026-12-09 | triase audit sesi ses_db08e2343 terhadap HEAD 94e6e3c; antrean fix aman (M-01/M-02/M-05/M-10/M-12/M-14 sebagian SELESAI â€” lihat sesi 6); triase ulang sesi 32: H-02/M-03/L-02/M-04(rotasi)/M-09(guard)/L-06 SELESAI, H-03/M-08 ditunda, M-11 dilewati, L-05 sudah tertangani |
 | `docs/tech-stack.md` | tech stack | ada | 2026-12-04 | |
 | `docs/implementation-plan.md` | plan (arsip historis) | selesai (Langkah 1–8 dieksekusi) | 2026-12-09 | BUKAN antrean kerja aktif; pekerjaan aktif dicatat di progress.md per slice |
-| `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-11 | log eksekusi s/d 0.88 slice chat-records (sesi 37) |
+| `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-11 | log eksekusi s/d 0.88 slice format OpenCode (sesi 38) |
 | `docs/memory-bank/architecture.md` | memory-bank | ada | 2026-12-09 | peta file aktual |
 | `replica/recon.md` | recon | ada | 2026-12-04 | |
 | `replica/architecture.md` | architecture | ada | 2026-12-04 | |
@@ -205,6 +205,13 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - Port murni (kedua file lokal byte-identical dengan basis upstream): `conversation-writer.ts` — activity memakai `randomUUID()` (`updateActivityId` dihapus); `supersedePreviousConversationUpdate` menghapus via `thread_id + last_event_sequence` (index migrasi 70) sehingga activity replay ber-key acak ikut terhapus; baris lama ber-key tetap dibiarkan. Tanpa migrasi/cap.
 - Bukti lokal: `thread-event-compaction-activities-e2e.ts` PASS 11/11 termasuk `writesPastAStaleKeyedActivity` + `supersedeDeletesTheRandomKeyedActivity`; regresi batch1 (delta=108) + turn-continue hijau. Diff-vs-ref kedua file kini nol. tsc sisi mesin hanya noise `@types/node` lama.
 - Sisa: rebuild NAS + verifikasi container (e2e compaction berat ~20 dtk tanpa index). Berikutnya hanya bila diminta: workflow-builder, gemini-live-voice, usage-limit-event, dll.
+
+### 2026-12-11 - sesi (38) — Cherry-pick 0.88 slice 3: format request provider custom OpenCode
+- Commit runtime: `b52ac6e`. HEAD `b52ac6e` == `origin/main` (docs sesi ini menyusul sebagai commit terpisah). Ref tetap v0.88.0 `8d840bf6c`.
+- Pemicu: `82ecb2859` (#26145). OpenCode 2.4.5 melebur provider custom ber-ID built-in (mis. `minimax`) ke katalog; model yang ada di katalog mempertahankan package katalog → `npm` level-provider diabaikan → request format Anthropic ke `<baseURL>/messages` → HTTP 404 di endpoint OpenAI-compatible. Relevan ke provider custom headless (`omniroute` dsb.).
+- Port murni (diff byte-identical hunk upstream): `opencode-config.ts` — variabel `npm` di `providerEntry`, tiap entri model membawa `provider: { npm }`, field opsional `provider` di `OpenCodeModelEntry`. Jalur native Mistral/Groq tidak berubah (sama seperti upstream). Tanpa cap/migrasi.
+- Bukti lokal: `HEADLESS_088_OPENCODE_FORMAT_OK` (5 asersi via `openCodeConfigEnv`: compatible/anthropic/azure) + regresi batch1 (delta=108), turn-continue, mailbox-missing. E2E binary upstream tidak dijalankan lokal (butuh binary OpenCode 2.4.5) — bukti nyata di container NAS.
+- Sisa: rebuild NAS + verifikasi container `headless-088-opencode-format-e2e.ts`. Berikutnya hanya bila diminta.
 
 ### 2026-12-09 - sesi (27) — Cherry-pick 0.87 Fase 3 slice 6: WhatsApp API-key agent connector + every-message
 - Commit runtime: `a4c30dd`. HEAD `a4c30dd` == `origin/main` (docs sesi ini menyusul sebagai commit terpisah).

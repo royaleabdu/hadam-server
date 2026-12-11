@@ -1,6 +1,6 @@
 # Progress
 
-> Catatan eksekusi. Diperbarui sampai 2026-12-11 (0.88 slice chat-records, sesi 37). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
+> Catatan eksekusi. Diperbarui sampai 2026-12-11 (0.88 slice format OpenCode, sesi 38). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
 
 ## Penyiapan dokumen — 2026-12-04
 - Status: tervalidasi (recon + arsitektur + PRD + design + tech stack + plan)
@@ -375,3 +375,10 @@ gates:
 - Fix (`731ebf1`): baris activity `conversation.snapshot-updated` kini memakai `randomUUID()` (seperti baris lain) alih-alih key tetap `<eventType>:<sequence>` (`updateActivityId` dihapus); `supersedePreviousConversationUpdate` menghapus activity pendahulu via `thread_id + last_event_sequence` lewat index migrasi 70 (sama seperti compaction) — kini juga menghapus activity tulisan replay ber-key acak yang dulu terlewat. Baris lama ber-key tetap dibiarkan dan tidak lagi memblokir. Tanpa migrasi.
 - Bukti lokal: `thread-event-compaction-activities-e2e` PASS penuh termasuk dua checks baru upstream — `writesPastAStaleKeyedActivity` (tulis melewati baris key-bertahan di thread lain, baris itu tetap ada) dan `supersedeDeletesTheRandomKeyedActivity` — + regresi `HEADLESS_087_BATCH1_OK` delta=108 dan `HEADLESS_088_TURN_CONTINUE_OK`. tsc sisi mesin hanya noise `@types/node` lama (bukan dari slice). Diff-vs-ref kedua file kini nol.
 - Sisa: rebuild NAS + verifikasi container (`thread-event-compaction-activities-e2e.ts` — berat: ~20 dtk tanpa index). Berikutnya hanya bila diminta: workflow-builder, gemini-live-voice, usage-limit-event, dll.
+
+## Cherry-pick 0.88 slice 3: format request provider custom OpenCode — 2026-12-11 (sesi 38)
+- Status: tervalidasi lokal (NAS container pending); ref tetap v0.88.0 `8d840bf6c`
+- Pemicu: commit `82ecb2859` (#26145) — OpenCode 2.4.5 melebur provider custom ber-ID built-in (mis. `minimax`) ke katalog bawaan; model yang juga ada di katalog mempertahankan package katalog sehingga `npm` level-provider OpenBot diabaikan: request terkirim format Anthropic ke `<baseURL>/messages` dan gagal HTTP 404 di endpoint OpenAI-compatible. Jalur ini dipakai provider custom headless (`omniroute` dsb.) bila ID-nya menabrak nama built-in.
+- Fix (`b52ac6e`): setiap entri model custom kini juga membawa `provider.npm` (package yang sama dengan provider) — package level-model menang atas katalog di OpenCode. Provider key, ID model, dan data tersimpan tidak berubah. `OpenCodeModelEntry` mendapat field opsional `provider`; jalur native Mistral/Groq (`nativeModelEntry`) tidak berubah (sama seperti upstream 0.88). Tanpa cap/migrasi.
+- Bukti lokal: `HEADLESS_088_OPENCODE_FORMAT_OK` (5 asersi: format per-model = compatible untuk `minimax`, anthropic untuk `api.anthropic.com`, openai untuk Azure Responses) + regresi `HEADLESS_087_BATCH1_OK` (delta=108), `HEADLESS_088_TURN_CONTINUE_OK`, `HEADLESS_MAILBOX_MISSING_OK`. Diff file byte-identical dengan hunk upstream. E2E binary upstream (`opencode-builtin-id-format-e2e.ts` butuh binary OpenCode 2.4.5) tidak dijalankan lokal — diganti asersi builder; buktikan nyata di container NAS.
+- Sisa: rebuild NAS + verifikasi container (`headless-088-opencode-format-e2e.ts`). Berikutnya hanya bila diminta: usage-limit-event, slot browser (`647ef5939`/`7cc1ce40a`), workflow-builder, gemini-live-voice, dll.
