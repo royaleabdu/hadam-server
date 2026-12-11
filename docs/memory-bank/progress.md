@@ -1,6 +1,6 @@
 # Progress
 
-> Catatan eksekusi. Diperbarui sampai 2026-12-11 (0.88 slice 5–8 selesai lokal, sesi 41–42). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
+> Catatan eksekusi. Diperbarui sampai 2026-12-11 (verifikasi NAS 0.88 slice 5–8, sesi 43). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
 
 ## Penyiapan dokumen — 2026-12-04
 - Status: tervalidasi (recon + arsitektur + PRD + design + tech stack + plan)
@@ -398,17 +398,17 @@ gates:
 - Status slice 1–4 kini: tervalidasi lokal + NAS container. Uji visual (termasuk **re-pair APK** untuk delta cap 108→109 dan chat builder dari APK/desktop) tetap pending di sisi pengguna.
 
 ## Cherry-pick 0.88 slice 5: slot browser — 2026-12-11 (sesi 41)
-- Status: tervalidasi lokal (NAS container pending); `8b88b17`
+- Status: tervalidasi lokal + NAS container (sesi 43); `8b88b17`
 - Port `647ef5939`: tab panjang (title >2000 char dipotong per grapheme, URL >8192 → origin) difit-kan sebelum ke phone — route tabs/display/open + event `browser-changed`. Fix F-048 (409) di route open utuh dipertahankan (hunk upstream berbasis kode lama). Bukti: `HEADLESS_088_BROWSER_SLOT_OK` (9 asersi) + regresi tools/quota hijau.
 - Sisa: verifikasi container saja.
 
 ## Cherry-pick 0.88 slice 6: teks halaman besar — 2026-12-11 (sesi 41)
-- Status: tervalidasi lokal (NAS container pending); `124be02`
+- Status: tervalidasi lokal + NAS container (sesi 43); `124be02`
 - Upstream `7cc1ce40a` adalah fix jalur CDP desktop (`browser-cdp*.ts` tidak dipakai headless; `browser-snapshot-delivery.ts` tidak ada di lokal). Pola yang sama di-port ke jalur Playwright headless: koleksi elemen dapat anggaran 4 dtk di `#buildSnapshot`; bila timeout, kembalikan teks + field baru `elementsNote` (kontrak `BrowserSnapshot`) alih-alih snapshot gagal total. Bukti: `HEADLESS_088_BROWSER_BIGPAGE_OK` (halaman 5000 tombol: teks penuh, elemen ≤150, <2 dtk; halaman kecil tanpa catatan) + regresi tools/quota/view/slot hijau. Jalur timeout terverifikasi konstruksi (Playwright cepat di halaman uji).
 - Sisa: verifikasi container saja.
 
 ## Cherry-pick 0.88 slice 7: usage-limit-event — 2026-12-11 (sesi 41)
-- Status: tervalidasi lokal (NAS container pending); `eaa9ad7`. Cap delta 109 → 110.
+- Status: tervalidasi lokal + NAS container (sesi 43); `eaa9ad7`. Cap delta 109 → 110.
 - Port bagian server `94655fe78`: cap `usage-limit-event-v1` append V10 + decoder `usageLimitReachedEvent` (provider tak dikenal dibuang diam-diam) + `eventCapability` gate. Bagian notifikasi desktop/push upstream tidak ikut (tidak ada di headless). Bukti: `HEADLESS_088_USAGE_LIMIT_EVENT_OK` (6 asersi) + batch1 delta=110.
 - Sisa: verifikasi container + re-pair APK bila mau.
 
@@ -416,9 +416,13 @@ gates:
 - `b9783e91a`: 28 file, semuanya `packages/ui` + i18n + stories renderer — nol permukaan server/backend/contracts. Sesuai batas keras (UI tidak pernah ikut), dilewati permanen untuk headless.
 
 ## Cherry-pick 0.88 slice 8: Gemini Live voice — 2026-12-11 (sesi 42)
-- Status: tervalidasi lokal (NAS container pending); `c47db52`. Cap delta 110 → 111. Migrasi tetap 77.
+- Status: tervalidasi lokal + NAS container (sesi 43); `c47db52`. Cap delta 110 → 111. Migrasi tetap 77.
 - Port penuh server-side `55cb56a5a` (29 file): `gemini-live-voice.ts` (token ephemeral dari Google, sesi `gemini-4-live`, tool `ask_agent`, relay jawaban agen, ringkasan bila panjang >600 byte) + `route-gemini-live-voice` (status/key/start/ask/stop, gate `gemini-live-voice-v1`) + `gemini-live-host` + kontrak (`ipc-voice` tipe baru + `SpeechSettings.geminiLive`, endpoints, `OptionalTeamEvent`) + IPC desktop (`voice-handlers` generik `ownedSessions`, forwarders, CSP `wss://generativelanguage.googleapis.com`). File baru ikut: `openbot-personality.ts` (dependensi `gemini-live-voice` yang belum ada di lokal).
 - Headless: `geminiLiveKey` dari env `HADAM_GEMINI_LIVE_KEY` (kosong = `available:false`, route membalas jujur), `geminiLiveFetch` = fetch global; `workflowBuilder` pola sama (`geminiLive: geminiLiveHost(agents, null)`).
 - Bukti lokal: `HEADLESS_088_GEMINI_LIVE_OK` (8 asersi: tanpa kunci ditolak jujur; dengan kunci palsu + fetch fake sesi `tokens/fake-token` terbentuk dan `ask` mencapai agen) + regresi batch1 (delta=111) + mailbox; contracts typecheck exit 0; tsc terfilter bersih. Route loopback penuh + WebSocket voice nyata menunggu container (butuh kunci Gemini asli untuk sesi bicara).
 - Jebakan: `store.createAgent` lokal butuh input tanpa `initialMessage` (beda nama dari e2e lama) — e2e memakai itu. `resetsAt` di event usage adalah number epoch-ms (bukan ISO string).
 - Sisa: rebuild NAS + verifikasi container (`headless-088-gemini-live-e2e.ts`) + set `HADAM_GEMINI_LIVE_KEY` bila mau dipakai + **re-pair APK** (delta 109 → 111 sejak sesi 40).
+
+## Verifikasi NAS 0.88 slice 5–8 — 2026-12-11 (sesi 43)
+- Log container owner: `HEADLESS_088_BROWSER_SLOT_OK` (9 asersi), `HEADLESS_088_BROWSER_BIGPAGE_OK` (halaman besar 5000 tombol selesai 3,2 dtk — di NAS Chromium nyata sedikit lebih lambat dari lokal 1,5 dtk, tetap jauh di bawah anggaran), `HEADLESS_088_USAGE_LIMIT_EVENT_OK`, `HEADLESS_088_GEMINI_LIVE_OK` (tanpa kunci asli). Semua identik dengan bukti lokal.
+- Status slice 5–8 kini: tervalidasi lokal + NAS container. Inventaris 0.88 tuntas: 8 slice ter-port (1–4 sesi 36–39, 5–8 sesi 41–42), usage band dilewati (UI murni). Uji visual (re-pair APK delta →111, chat builder, voice dengan kunci asli) pending di sisi pengguna.

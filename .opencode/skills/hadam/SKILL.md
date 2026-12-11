@@ -9,7 +9,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - **Slug:** hadam
 - **Dibuat:** 2026-12-04
 - **Terakhir diperbarui:** 2026-12-10
-- **last_scanned_commit:** c47db52
+- **last_scanned_commit:** 25ed6f7
 - **last_scanned_at:** 2026-12-11
 - **Pengelola:** faham-project
 
@@ -39,7 +39,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | `docs/audit-triage-2026-12-07.md` | audit triage | ada | 2026-12-09 | triase audit sesi ses_db08e2343 terhadap HEAD 94e6e3c; antrean fix aman (M-01/M-02/M-05/M-10/M-12/M-14 sebagian SELESAI â€” lihat sesi 6); triase ulang sesi 32: H-02/M-03/L-02/M-04(rotasi)/M-09(guard)/L-06 SELESAI, H-03/M-08 ditunda, M-11 dilewati, L-05 sudah tertangani |
 | `docs/tech-stack.md` | tech stack | ada | 2026-12-04 | |
 | `docs/implementation-plan.md` | plan (arsip historis) | selesai (Langkah 1–8 dieksekusi) | 2026-12-09 | BUKAN antrean kerja aktif; pekerjaan aktif dicatat di progress.md per slice |
-| `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-11 | log eksekusi s/d 0.88 slice 5–8 (sesi 41–42) |
+| `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-11 | log eksekusi s/d verifikasi NAS slice 5–8 (sesi 43) |
 | `docs/memory-bank/architecture.md` | memory-bank | ada | 2026-12-09 | peta file aktual |
 | `replica/recon.md` | recon | ada | 2026-12-04 | |
 | `replica/architecture.md` | architecture | ada | 2026-12-04 | |
@@ -233,6 +233,10 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - Bukti lokal per slice: `HEADLESS_088_BROWSER_SLOT_OK`, `HEADLESS_088_BROWSER_BIGPAGE_OK` (timeout `elementsNote` konstruksi-saja — Playwright cepat), `HEADLESS_088_USAGE_LIMIT_EVENT_OK`, `HEADLESS_088_GEMINI_LIVE_OK` (fake fetch token; tanpa kunci ditolak jujur) + regresi batch1 (delta kini **111**) + mailbox; contracts typecheck hijau.
 - Jebakan: `resetsAt` usage-limit = number epoch-ms; `store.createAgent` (bukan `createAgentProfile`) di e2e Gemini; `openbot-personality.ts` ikut ter-copy sebagai dependensi baru `gemini-live-voice.ts`.
 - Sisa: rebuild NAS + verifikasi container ke-4 e2e + **re-pair APK** (delta 109 → 111) + `HADAM_GEMINI_LIVE_KEY` bila mau voice dipakai.
+
+### 2026-12-11 - sesi (43) — Verifikasi NAS 0.88 slice 5–8
+- Log container owner: `HEADLESS_088_BROWSER_SLOT_OK`, `HEADLESS_088_BROWSER_BIGPAGE_OK` (3,2 dtk di NAS vs 1,5 dtk lokal — tetap jauh di bawah anggaran 4 dtk), `HEADLESS_088_USAGE_LIMIT_EVENT_OK`, `HEADLESS_088_GEMINI_LIVE_OK`. Identik dengan bukti lokal.
+- Inventaris 0.88 tuntas: 8 slice ter-port + tervalidasi NAS container; usage band dilewati (UI murni). Uji visual + re-pair APK pending di sisi pengguna.
 
 ### 2026-12-09 - sesi (27) — Cherry-pick 0.87 Fase 3 slice 6: WhatsApp API-key agent connector + every-message
 - Commit runtime: `a4c30dd`. HEAD `a4c30dd` == `origin/main` (docs sesi ini menyusul sebagai commit terpisah).
