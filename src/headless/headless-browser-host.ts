@@ -35,6 +35,13 @@ const IDLE_TAB_TTL_MS = 15 * 60_000;
 const IDLE_TAB_SWEEP_MS = 60_000;
 const DEFAULT_VIEWPORT = { width: 1280, height: 800 };
 const SNAPSHOT_TEXT_LIMIT = 20_000;
+// 0.88 slice teks halaman besar: pola yang sama dengan desktop (CDP "control
+// budget") — bila daftar elemen tak selesai dalam anggaran waktu snapshot,
+// kembalikan teks halaman + catatan, bukan menunggu script halaman selesai
+// (dulu: snapshot gagal total di halaman sangat besar lalu agent reload → gagal lagi).
+export const SNAPSHOT_ELEMENTS_INCOMPLETE_NOTE =
+  "The page is too large to list all of its elements in time, so this element list is incomplete. To use an element that is not in the list, use a css target, or read the part of the page that you need with evaluate.";
+const SNAPSHOT_ELEMENTS_BUDGET_MS = 4_000;
 const CHROME_ARGS = ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"];
 
 // H-02: run_script menjalankan JavaScript agen di proses server (AsyncFunction)
@@ -453,7 +460,27 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
     } catch {
       // page may be navigating
     }
-    const elements = await this.#collectElements(tab);
+    // Anggaran elemen: halaman sangat besar (mis. chat panjang) membuat
+    // querySelectorAll+serialization tak selesai sebelum evaluate timeout —
+    // di desktop itu membuat seluruh snapshot gagal. Di sini: lewati elemen,
+    // kembalikan teks + catatan incomplete (field baru 0.88), jangan gagal.
+    let elements: Awaited<ReturnType<typeof this.#collectElements>> = [];
+    let elementsNote: string | undefined;
+    const collectPromise = this.#collectElements(tab);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const outcome = await Promise.race([
+      collectPromise.then((value) => ({ kind: "done" as const, value })),
+      new Promise<{ kind: "timeout" }>((resolve) => {
+        timer = setTimeout(() => resolve({ kind: "timeout" }), SNAPSHOT_ELEMENTS_BUDGET_MS);
+        timer.unref?.();
+      }),
+    ]);
+    if (timer) clearTimeout(timer);
+    if (outcome.kind === "done") elements = outcome.value;
+    else {
+      elementsNote = SNAPSHOT_ELEMENTS_INCOMPLETE_NOTE;
+      collectPromise.catch(() => undefined);
+    }
     const truncated = text.length > SNAPSHOT_TEXT_LIMIT;
     if (truncated) text = text.slice(0, SNAPSHOT_TEXT_LIMIT);
     let title = "";
@@ -482,6 +509,7 @@ export class HeadlessBrowserHost implements AgentBrowserHost {
       text,
       elements,
       truncated,
+      ...(elementsNote === undefined ? {} : { elementsNote }),
       focus: null,
       diagnostics: [],
       actions: [],
