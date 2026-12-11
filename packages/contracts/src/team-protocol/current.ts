@@ -273,6 +273,7 @@ import { TEAM_UI_BLOCK_VAULT_CAPABILITY } from "./ui-block-vault-v1";
 import { TEAM_UI_BLOCKS_CAPABILITY } from "./ui-blocks-v1";
 import { USAGE_CREDITS_CAPABILITY } from "./usage-credits-v1";
 import { TEAM_USAGE_GROUPS_CAPABILITY } from "./usage-groups-v1";
+import { USAGE_LIMIT_EVENT_CAPABILITY } from "./usage-limit-event-v1";
 import { TEAM_USAGE_READ_FAILED_CAPABILITY } from "./usage-read-failed-v1";
 import { TEAM_USAGE_READ_FAILED_REASON_CAPABILITY } from "./usage-read-failed-reason-v1";
 import { TEAM_USAGE_TERTIARY_CAPABILITY } from "./usage-tertiary-v1";
@@ -1008,6 +1009,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [EMAIL_DOMAIN_RULES_CAPABILITY, V10],
   [WHATSAPP_EVERY_MESSAGE_CAPABILITY, V10],
   [WHATSAPP_AGENT_CONNECTOR_CAPABILITY, V10],
+  [USAGE_LIMIT_EVENT_CAPABILITY, V10],
   [WORKFLOW_BUILDER_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
