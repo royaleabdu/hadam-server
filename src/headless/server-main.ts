@@ -284,6 +284,8 @@ async function buildStack(): Promise<Stack> {
   const browserDep = (browser ?? makeHeadlessBrowser()) as never;
 
   let headlessLocalSkillTools: LocalSkillTools | undefined;
+  // 0.90 mail tools: handle email untuk AgentService (di-set sesudah email dibuat).
+  let headlessEmailHandle: ReturnType<typeof createEmailService> | null = null;
   let headlessContextCompactionSize: ((provider: string) => number | null) | undefined;
   let headlessMcpAccess: ((mcpServerId: string, agentId: string | null) => boolean) | undefined;
   let headlessMcpServerOwners:
@@ -331,6 +333,8 @@ async function buildStack(): Promise<Stack> {
     passwordVault: vault.logins,
     vaultItems: vault.items,
     agentApiKeys,
+    // 0.90 mail tools: handle email di-set setelah createEmailService (di bawah).
+    email: () => headlessEmailHandle,
     approvalAutomation,
     contextCompactionSize: (provider) => headlessContextCompactionSize?.(provider) ?? null,
     offProviders: providerServiceOptions.offProviders,
@@ -382,6 +386,7 @@ async function buildStack(): Promise<Stack> {
     },
   });
   email.start();
+  headlessEmailHandle = email;
 
   // Hermes: tanpa setProvider dari status service, HermesInstaller.status() selalu
   // undefined dan tombol Download tidak pernah muncul di APK. Desktop memanggilnya
@@ -691,6 +696,7 @@ async function main(): Promise<void> {
     if (stack.signInRelay) tasks.push(stack.signInRelay.close());
     tasks.push(stack.mcpOAuth.close());
     tasks.push(stack.events.stop());
+    headlessEmailHandle = null;
     tasks.push(stack.email.dispose());
     const deadline = setTimeout(() => {
       logger.warn(`Shutdown did not finish within ${SHUTDOWN_TIMEOUT_MS}ms; forcing exit.`);
