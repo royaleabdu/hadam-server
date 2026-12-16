@@ -1,6 +1,6 @@
 # Progress
 
-> Catatan eksekusi. Diperbarui sampai 2026-12-16 (verifikasi NAS 0.90 + fix endThreadWork, sesi 46). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
+> Catatan eksekusi. Diperbarui sampai 2026-12-16 (seluruh 0.90 NAS-verified, sesi 47). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
 
 ## Penyiapan dokumen — 2026-12-04
 - Status: tervalidasi (recon + arsitektur + PRD + design + tech stack + plan)
@@ -468,3 +468,7 @@ gates:
 - Log container owner: `claude-stop-queued-steer-e2e` PASS (report-cancel-queued), `opencode-compaction-e2e` `passed:true` (automatic/manual completed, failed case gagal dengan benar), `pi-background-compaction-e2e` `passed:true` (kedua kasus enabled/disabled), `HEADLESS_090_WORKFLOW_EMAIL_OK` (skema 79 di DB nyata).
 - Merah satu: `claude-background-compaction-e2e` gagal — `this.#hooks.endThreadWork is not a function` di jalur `adoptCompactedSession`. Hook `endThreadWork` adalah permukaan upstream dari commit lain yang tak ada di lokal; panggilan dari `adoptCompactedSession` (port slice 6) meledak.
 - Fix `bd7ae98` (3 file): tambah `ThreadLifecycleHooks.endThreadWork` + `TurnLifecycle.endThreadWork/#stopThreadSubagents` (disesuaikan ke `#runningTurns` lokal karena field upstream `#subagentThreads` tak ada lokal), wiring di AgentService, dipanggil juga dari `retireProviderSession` seperti ref. Verifikasi lokal: tsc bersih + batch1 delta=113. Sisa: rebuild NAS + ulang `claude-background-compaction-e2e.ts`.
+
+## Re-run NAS claude-background-compaction PASS — 2026-12-16 (sesi 47)
+- Setelah rebuild NAS dari `bd7ae98`, owner menjalankan ulang `claude-background-compaction-e2e.ts` di container: **`passed: true`** — ketiga mode (`turn`, `cacheExpiry`, `off`) dengan `errors: []` dan `failures: []`, sesi aktif berpindah ke copy (`014eb1fa…`, `2f62a4af…`), compaction selesai (`700000→140000`, `600000→40000`), `sourceUnchanged: true`, proses copy keluar normal, histori pesan identik setelah restart.
+- Dengan ini **seluruh 6 slice 0.90 NAS-verified** (stop-queued, opencode-compaction, pi-compaction, workflow-email, claude-compaction + fix `endThreadWork`). Sisa sisi-owner saja (bukan blocker port): re-pair APK (delta 111→113) dan uji visual (mail tools dari chat, workflow "New email", switch "Background compaction"); opsional `HADAM_GEMINI_LIVE_KEY` untuk voice nyata.

@@ -39,7 +39,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | `docs/audit-triage-2026-12-07.md` | audit triage | ada | 2026-12-09 | triase audit sesi ses_db08e2343 terhadap HEAD 94e6e3c; antrean fix aman (M-01/M-02/M-05/M-10/M-12/M-14 sebagian SELESAI â€” lihat sesi 6); triase ulang sesi 32: H-02/M-03/L-02/M-04(rotasi)/M-09(guard)/L-06 SELESAI, H-03/M-08 ditunda, M-11 dilewati, L-05 sudah tertangani |
 | `docs/tech-stack.md` | tech stack | ada | 2026-12-04 | |
 | `docs/implementation-plan.md` | plan (arsip historis) | selesai (Langkah 1–8 dieksekusi) | 2026-12-09 | BUKAN antrean kerja aktif; pekerjaan aktif dicatat di progress.md per slice |
-| `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-16 | log eksekusi s/d verifikasi NAS 0.90 + fix endThreadWork (sesi 46) |
+| `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-16 | log eksekusi s/d seluruh 0.90 NAS-verified (sesi 47) |
 | `docs/memory-bank/architecture.md` | memory-bank | ada | 2026-12-09 | peta file aktual |
 | `replica/recon.md` | recon | ada | 2026-12-04 | |
 | `replica/architecture.md` | architecture | ada | 2026-12-04 | |
@@ -253,6 +253,11 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - Log container owner: `claude-stop-queued-steer` PASS, `opencode-compaction` passed:true, `pi-background-compaction` passed:true (2 kasus), `HEADLESS_090_WORKFLOW_EMAIL_OK` (skema 79 DB nyata).
 - Merah: `claude-background-compaction-e2e` — `this.#hooks.endThreadWork is not a function` di `adoptCompactedSession` (hook upstream tak ada lokal). Fix `bd7ae98`: `ThreadLifecycleHooks.endThreadWork` + `TurnLifecycle.endThreadWork/#stopThreadSubagents` (adaptasi `#runningTurns`; `#subagentThreads` tak ada lokal), dipanggil juga dari `retireProviderSession`.
 - Sisa: rebuild NAS + ulang `claude-background-compaction-e2e.ts` + **re-pair APK** (delta 111 → 113) + uji visual.
+
+### 2026-12-16 - sesi (47) — Re-run claude-background-compaction PASS; 0.90 tuntas NAS-verified
+- Setelah rebuild dari `bd7ae98`, owner menjalankan ulang `claude-background-compaction-e2e.ts` di container Hadam NAS: **`passed: true`**, ketiga mode (`turn`, `cacheExpiry`, `off`) dengan `errors: []`/`failures: []`; sesi aktif berpindah ke copy, compaction selesai (`700000→140000`, `600000→40000`), `sourceUnchanged: true`, histori pesan identik setelah restart.
+- **Seluruh 6 slice 0.90 kini NAS-verified** (stop-queued, opencode-compaction, pi-background-compaction, workflow-email, claude-background-compaction + fix `endThreadWork`).
+- Sisa sisi-owner (bukan blocker port): **re-pair APK** (delta 111→113) + uji visual (mail tools dari chat, workflow "New email", switch "Background compaction"); opsional `HADAM_GEMINI_LIVE_KEY` untuk voice nyata. Kerja berikutnya hanya bila pemilik memberi instruksi baru (H-03/M-08 atau evaluasi versi upstream berikut).
 
 ### 2026-12-09 - sesi (27) — Cherry-pick 0.87 Fase 3 slice 6: WhatsApp API-key agent connector + every-message
 - Commit runtime: `a4c30dd`. HEAD `a4c30dd` == `origin/main` (docs sesi ini menyusul sebagai commit terpisah).
