@@ -9,7 +9,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - **Slug:** hadam
 - **Dibuat:** 2026-12-04
 - **Terakhir diperbarui:** 2026-12-16
-- **last_scanned_commit:** 54b9fd0
+- **last_scanned_commit:** bd7ae98
 - **last_scanned_at:** 2026-12-16
 - **Pengelola:** faham-project
 
@@ -39,7 +39,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | `docs/audit-triage-2026-12-07.md` | audit triage | ada | 2026-12-09 | triase audit sesi ses_db08e2343 terhadap HEAD 94e6e3c; antrean fix aman (M-01/M-02/M-05/M-10/M-12/M-14 sebagian SELESAI â€” lihat sesi 6); triase ulang sesi 32: H-02/M-03/L-02/M-04(rotasi)/M-09(guard)/L-06 SELESAI, H-03/M-08 ditunda, M-11 dilewati, L-05 sudah tertangani |
 | `docs/tech-stack.md` | tech stack | ada | 2026-12-04 | |
 | `docs/implementation-plan.md` | plan (arsip historis) | selesai (Langkah 1–8 dieksekusi) | 2026-12-09 | BUKAN antrean kerja aktif; pekerjaan aktif dicatat di progress.md per slice |
-| `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-16 | log eksekusi s/d port 0.90 slice 1–6 (sesi 45) |
+| `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-16 | log eksekusi s/d verifikasi NAS 0.90 + fix endThreadWork (sesi 46) |
 | `docs/memory-bank/architecture.md` | memory-bank | ada | 2026-12-09 | peta file aktual |
 | `replica/recon.md` | recon | ada | 2026-12-04 | |
 | `replica/architecture.md` | architecture | ada | 2026-12-04 | |
@@ -248,6 +248,11 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - Slice ter-push satu per satu, masing-masing diverifikasi lokal sebelum lanjut: Stop queued Claude `d377789` (`cccd51bb25`, e2e stand-in POSIX), many-threads `2f55b06` (`00ae0a9187`), slow-client `eeec438` (`b78b924ce3` server saja), mail tools `0d78ad9` (`a9c48ada59`, e2e 20 step PASS), workflow-email `16db55e` (`3c9b85a14e` + migrasi 0078/0079, delta 111→112), background-compaction `54b9fd0` (`a5b262fd7c`, delta 112→113, default OFF; `#triggers` upstream diadaptasi keluar karena tak ada lokal).
 - Bukti lokal: `MAILBOX_OK`, `HEADLESS_087_BATCH1_OK` (delta kini **113**), `workflow-format-e2e` PASS, `HEADLESS_090_WORKFLOW_EMAIL_OK` (skema 79), `email-agent-tools-e2e` 20 step PASS, `HEADLESS_088_TURN_CONTINUE_OK`; contracts+i18n typecheck hijau. E2E stand-in driver (`claude-stop-queued-steer`, `opencode/claude/pi-background-compaction`) butuh shebang POSIX — verifikasi nyata di container Linux.
 - Sisa: rebuild NAS + verifikasi container (e2e stand-in + migrasi 78/79 di DB nyata) + **re-pair APK** (delta 111 → 113) + uji visual (mail tools dari chat, workflow New-email, switch Background compaction).
+
+### 2026-12-16 - sesi (46) — Verifikasi NAS 0.90 + fix endThreadWork
+- Log container owner: `claude-stop-queued-steer` PASS, `opencode-compaction` passed:true, `pi-background-compaction` passed:true (2 kasus), `HEADLESS_090_WORKFLOW_EMAIL_OK` (skema 79 DB nyata).
+- Merah: `claude-background-compaction-e2e` — `this.#hooks.endThreadWork is not a function` di `adoptCompactedSession` (hook upstream tak ada lokal). Fix `bd7ae98`: `ThreadLifecycleHooks.endThreadWork` + `TurnLifecycle.endThreadWork/#stopThreadSubagents` (adaptasi `#runningTurns`; `#subagentThreads` tak ada lokal), dipanggil juga dari `retireProviderSession`.
+- Sisa: rebuild NAS + ulang `claude-background-compaction-e2e.ts` + **re-pair APK** (delta 111 → 113) + uji visual.
 
 ### 2026-12-09 - sesi (27) — Cherry-pick 0.87 Fase 3 slice 6: WhatsApp API-key agent connector + every-message
 - Commit runtime: `a4c30dd`. HEAD `a4c30dd` == `origin/main` (docs sesi ini menyusul sebagai commit terpisah).

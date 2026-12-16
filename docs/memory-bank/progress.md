@@ -1,6 +1,6 @@
 # Progress
 
-> Catatan eksekusi. Diperbarui sampai 2026-12-16 (port 0.90 slice 1–6, sesi 45). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
+> Catatan eksekusi. Diperbarui sampai 2026-12-16 (verifikasi NAS 0.90 + fix endThreadWork, sesi 46). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
 
 ## Penyiapan dokumen — 2026-12-04
 - Status: tervalidasi (recon + arsitektur + PRD + design + tech stack + plan)
@@ -463,3 +463,8 @@ gates:
 ## Port 0.90 slice 6: background compaction — 2026-12-16 (sesi 45)
 - Status: tervalidasi lokal (tsc + mailbox/batch1 delta=113/turn-continue); `54b9fd0`. E2E stand-in tiga driver hanya bisa jalan di container Linux.
 - Port `a5b262fd7c` (37 file): Claude/Pi menyiapkan compaction di 65% titik (`prepareCompaction`, fork copy), OpenCode compact dalam sesi via turn `/compact` telanjang (mode `events`, gagal bila tak ada marker selesai), switch server `background-compaction-v1` append V10 (delta 112→113, default OFF), route admin + route headless, store preferensi `openbot-background-compaction-v1.json`. **Adaptasi**: field `#triggers` upstream tidak ada di lokal — `adoptSession` disesuaikan tanpa itu. Jebakan: `claude-client` lokal memakai `hooks` inline (dipertahankan); `pi-client` lokal impor fs/path lebih ramping (digabung).
+
+## Verifikasi NAS 0.90 + fix endThreadWork — 2026-12-16 (sesi 46)
+- Log container owner: `claude-stop-queued-steer-e2e` PASS (report-cancel-queued), `opencode-compaction-e2e` `passed:true` (automatic/manual completed, failed case gagal dengan benar), `pi-background-compaction-e2e` `passed:true` (kedua kasus enabled/disabled), `HEADLESS_090_WORKFLOW_EMAIL_OK` (skema 79 di DB nyata).
+- Merah satu: `claude-background-compaction-e2e` gagal — `this.#hooks.endThreadWork is not a function` di jalur `adoptCompactedSession`. Hook `endThreadWork` adalah permukaan upstream dari commit lain yang tak ada di lokal; panggilan dari `adoptCompactedSession` (port slice 6) meledak.
+- Fix `bd7ae98` (3 file): tambah `ThreadLifecycleHooks.endThreadWork` + `TurnLifecycle.endThreadWork/#stopThreadSubagents` (disesuaikan ke `#runningTurns` lokal karena field upstream `#subagentThreads` tak ada lokal), wiring di AgentService, dipanggil juga dari `retireProviderSession` seperti ref. Verifikasi lokal: tsc bersih + batch1 delta=113. Sisa: rebuild NAS + ulang `claude-background-compaction-e2e.ts`.
