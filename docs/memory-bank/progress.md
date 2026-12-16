@@ -1,6 +1,6 @@
 # Progress
 
-> Catatan eksekusi. Diperbarui sampai 2026-12-16 (inventaris 0.90 tanpa porting, sesi 44). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
+> Catatan eksekusi. Diperbarui sampai 2026-12-16 (port 0.90 slice 1–6, sesi 45). Entri terbaru di akhir file. Dokumen lama di bawah adalah log historis — header lama "belum ada kode" sudah basi.
 
 ## Penyiapan dokumen — 2026-12-04
 - Status: tervalidasi (recon + arsitektur + PRD + design + tech stack + plan)
@@ -439,3 +439,27 @@ gates:
 - Fix terkait notice: `cccd51bb25` (Stop: pesan antrean Claude ikut berhenti — server 5 file termasuk `claude-client` + route queue) dinilai **opsional** untuk headless (burden-nya di jalur Claude; headless dominan OpenCode + auto-approve) — tunda sampai ada keluhan nyata. `6fdef4ed4d` (Gemini sign-in ulang setelah network loss) server-pure tetapi headless tidak pakai Gemini sign-in (provider default OpenCode; Gemini hanya voice) — **lewati**. `00ae0a9187` (server banyak thread tetap terjangkau) dan `b78b924ce3` (kirim state terbaru ke klien lambat) menyentuh `mailbox-store`/`drain-scheduler` lokal — kandidat fix kecil bila nanti ada gejala putus-sambung; tunda.
 - Migrasi baru upstream: **0078** (`thread_file_history` — file history per thread) dan **0079** (email workflows) — tidak dibawa (tidak ada slice yang membutuhkannya kini).
 - Hasil batch: **tidak ada porting** — hasil sah per §2.5/§7 sesuai kebijakan upgrade (stabilitas > nomor versi). Pemicu masa depan tercatat di atas per item. `HEAD` tetap `cbde2d3`; kerja berikutnya hanya bila pemilik memilih salah satu pemicu.
+
+## Port 0.90 slice 1: Stop queued Claude — 2026-12-16 (sesi 45)
+- Status: tervalidasi lokal (tsc + mailbox); `d377789`
+- Port `cccd51bb25` (5 file + e2e stand-in): Stop pengguna (IPC, route queue, Dynamic Island, stop task, `interrupt_agent`) mengirim `cancelQueued` ke Claude; CLI lama membatalkan steer belum terbaca via `cancel_async_message` lebih dulu. Stop tertunda tidak pernah meng-interrupt turn berikutnya. E2E `claude-stop-queued-steer-e2e.ts` (3 mode) hanya bisa jalan di container Linux (shebang POSIX) — batas harness Windows yang sama seperti `claude-steer-now-e2e`.
+
+## Port 0.90 slice 2: many-threads reachability — 2026-12-16 (sesi 45)
+- Status: tervalidasi lokal (tsc + `MAILBOX_OK`); `2f55b06`
+- Port `00ae0a9187` (3 file): `isWaiting` cek antrean dulu, `TurnSlots.mayStart` baca lane sekali per putaran, `MailboxStore.hasReplyFrom` pakai indeks `KeptIndex` (`#keptAgentReplyKeys`) alih-alih scan penuh. Perilaku identik, hanya performa.
+
+## Port 0.90 slice 3: newest-state to slow client — 2026-12-16 (sesi 45)
+- Status: tervalidasi lokal (tsc + batch1 delta=111); `eeec438`
+- Port `b78b924ce3` bagian server (`team-webrtc-host-peer.ts`): antrean event kini array `QueuedEvent[]`; satu frame tak-terkirim per tipe full-state (agents/bots list, browser, browser-control, `runtime-snapshot` lengkap); nomor urut ditetapkan saat kirim (tanpa perubahan wire); overflow hanya menandai reset bila benar-benar membuang event; reset diulang bila antrean terisi lagi. E2e upstream tidak ikut (butuh modul 0.90 `capability-session-v1`).
+
+## Port 0.90 slice 4: agent email tools — 2026-12-16 (sesi 45)
+- Status: tervalidasi lokal (e2e 20 step + multi/signature/batch1); `0d78ad9`
+- Port `a9c48ada59` (11 file): 7 tool agen `email_mailboxes/find/read/update/organize/templates/send` di atas mailbox halaman Email; kirim via kartu konfirmasi (`members:true` di `AttentionRegistry`); penolakan chat eksternal via `turnServesExternalChat`; `emailReplyFrom/emailReplyAllAddresses` pindah ke kontrak; fix deteksi MX prioritas sama; handle email headless di-wire (`email: () => headlessEmailHandle`). E2E `email-agent-tools-e2e.ts` 20 step PASS.
+
+## Port 0.90 slice 5: workflow email — 2026-12-16 (sesi 45)
+- Status: tervalidasi lokal (e2e migrasi + workflow-format + channels/batch1 delta=112); `16db55e`
+- Port `3c9b85a14e` (29 file): trigger "New email" + output Email (reply/send, send/draft), guard loop (`Auto-Submitted`, tidak mulai dari auto-reply), `WORKFLOW_FORMAT` 4→5, migrasi **0078** (`thread_file_history`, fondasi urutan) + **0079** (rebuild `workflow_runs` source `email`), cap `workflows-email-v1` append V10 (delta 111→112), header `Email` default ON, wiring headless via `buildHeadlessWorkflows({email})` + arrival listener. E2E `HEADLESS_090_WORKFLOW_EMAIL_OK` (skema 79, row email, integritas/FK bersih).
+
+## Port 0.90 slice 6: background compaction — 2026-12-16 (sesi 45)
+- Status: tervalidasi lokal (tsc + mailbox/batch1 delta=113/turn-continue); `54b9fd0`. E2E stand-in tiga driver hanya bisa jalan di container Linux.
+- Port `a5b262fd7c` (37 file): Claude/Pi menyiapkan compaction di 65% titik (`prepareCompaction`, fork copy), OpenCode compact dalam sesi via turn `/compact` telanjang (mode `events`, gagal bila tak ada marker selesai), switch server `background-compaction-v1` append V10 (delta 112→113, default OFF), route admin + route headless, store preferensi `openbot-background-compaction-v1.json`. **Adaptasi**: field `#triggers` upstream tidak ada di lokal — `adoptSession` disesuaikan tanpa itu. Jebakan: `claude-client` lokal memakai `hooks` inline (dipertahankan); `pi-client` lokal impor fs/path lebih ramping (digabung).
