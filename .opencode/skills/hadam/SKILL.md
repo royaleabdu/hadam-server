@@ -8,9 +8,9 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 - **Nama project:** Hadam
 - **Slug:** hadam
 - **Dibuat:** 2026-12-04
-- **Terakhir diperbarui:** 2026-12-10
-- **last_scanned_commit:** 25ed6f7
-- **last_scanned_at:** 2026-12-11
+- **Terakhir diperbarui:** 2026-12-16
+- **last_scanned_commit:** cbde2d3
+- **last_scanned_at:** 2026-12-16
 - **Pengelola:** faham-project
 
 > Skill ini adalah memori project. Dokumen produksi tetap di `docs/` dan dikelola lewat `opencode-coding-sop`.
@@ -39,7 +39,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | `docs/audit-triage-2026-12-07.md` | audit triage | ada | 2026-12-09 | triase audit sesi ses_db08e2343 terhadap HEAD 94e6e3c; antrean fix aman (M-01/M-02/M-05/M-10/M-12/M-14 sebagian SELESAI â€” lihat sesi 6); triase ulang sesi 32: H-02/M-03/L-02/M-04(rotasi)/M-09(guard)/L-06 SELESAI, H-03/M-08 ditunda, M-11 dilewati, L-05 sudah tertangani |
 | `docs/tech-stack.md` | tech stack | ada | 2026-12-04 | |
 | `docs/implementation-plan.md` | plan (arsip historis) | selesai (Langkah 1–8 dieksekusi) | 2026-12-09 | BUKAN antrean kerja aktif; pekerjaan aktif dicatat di progress.md per slice |
-| `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-11 | log eksekusi s/d verifikasi NAS slice 5–8 (sesi 43) |
+| `docs/memory-bank/progress.md` | memory-bank | ada | 2026-12-16 | log eksekusi s/d inventaris 0.90 tanpa porting (sesi 44) |
 | `docs/memory-bank/architecture.md` | memory-bank | ada | 2026-12-09 | peta file aktual |
 | `replica/recon.md` | recon | ada | 2026-12-04 | |
 | `replica/architecture.md` | architecture | ada | 2026-12-04 | |
@@ -64,7 +64,7 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 | Run | Docker Synology; pairing APK via akun openbot.run; turn OpenCode | verified | 2026-12-04 |
 | Custom LLM | provider custom OpenAI-compatible (env HADAM_CUSTOM_PROVIDER_*) | verified | 2026-12-04 |
 | Browser env | `HADAM_HEADLESS_BROWSER` (default on), `HADAM_BROWSER_MAX_TABS` (default 8), `HADAM_BROWSER_DEBUG=true` untuk log koleksi elemen | verified | 2026-12-09 |
-| Cherry-pick upstream | `.openbot-ref` v0.88.0 (`8d840bf6c`, detached, read-only); diff per file vs ref, port manual satu slice satu commit, bukti lokal sebelum push; JANGAN merge penuh, JANGAN edit migrasi released (append saja) | verified | 2026-12-11 |
+| Cherry-pick upstream | `.openbot-ref` v0.90.0 (`6716a8bd5`, detached, read-only); diff per file vs ref, port manual satu slice satu commit, bukti lokal sebelum push; JANGAN merge penuh, JANGAN edit migrasi released (append saja) | verified | 2026-12-11 |
 
 ## 3. Keputusan penting
 
@@ -237,6 +237,12 @@ description: "Memori project Hadam. Gunakan setiap kali bekerja di project ini d
 ### 2026-12-11 - sesi (43) — Verifikasi NAS 0.88 slice 5–8
 - Log container owner: `HEADLESS_088_BROWSER_SLOT_OK`, `HEADLESS_088_BROWSER_BIGPAGE_OK` (3,2 dtk di NAS vs 1,5 dtk lokal — tetap jauh di bawah anggaran 4 dtk), `HEADLESS_088_USAGE_LIMIT_EVENT_OK`, `HEADLESS_088_GEMINI_LIVE_OK`. Identik dengan bukti lokal.
 - Inventaris 0.88 tuntas: 8 slice ter-port + tervalidasi NAS container; usage band dilewati (UI murni). Uji visual + re-pair APK pending di sisi pengguna.
+
+### 2026-12-16 - sesi (44) — Inventaris 0.90 (v0.88.0→v0.90.0): TANPA PORTING
+- Pemicu evaluasi: notice update aplikasi (11 NEW/7 IMPROVED/5 FIXED) = 0.90.0. Ref di-checkout detached ke `v0.90.0` (`6716a8bd5`). Delta 7.644 commit, 3.455 file; permukaan server-ish hanya 534 file. **Tidak ada V11** (minimum tetap V3); 36 cap baru append V10, nol cap lokal hilang.
+- Ditunda (tanpa pemicu): workflow email trigger/output + migrasi 0079 (`3c9b85a14e`, server 61 file); 7 mail tools agen (`a9c48ada59`, server 9 file — headless sudah punya email+watcher, belum ada kebutuhan nyata); background compaction (`a5b262fd7c`, server 33 file — menyentuh driver OpenCode, risiko driver utama > manfaat); fix Stop Claude (`cccd51bb25`, opsional di headless); `00ae0a9187`/`b78b924ce3` (kandidat fix kecil bila ada gejala putus-sambung).
+- Dilewati: check-in routine (`6a44f8fc36` — nol file server; routine check-in adalah templat data yang bisa dibuat manual); Gemini sign-in ulang (`6fdef4ed4d` — headless tidak pakai Gemini sign-in); client-computer/Computer Use di server gabungan, dashboard pages, T3 Code (butuh klien desktop/web). Migrasi 0078 (thread file history) tidak dibawa.
+- Hasil: **tidak ada porting** — sah per kebijakan (stabilitas > versi). Detail + pemicu masa depan di `progress.md` sesi 44. HEAD runtime tetap `cbde2d3`.
 
 ### 2026-12-09 - sesi (27) — Cherry-pick 0.87 Fase 3 slice 6: WhatsApp API-key agent connector + every-message
 - Commit runtime: `a4c30dd`. HEAD `a4c30dd` == `origin/main` (docs sesi ini menyusul sebagai commit terpisah).
