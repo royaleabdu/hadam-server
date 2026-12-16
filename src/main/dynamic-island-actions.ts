@@ -28,7 +28,12 @@ export interface DynamicIslandActionAgent {
     input: SendMessageInput,
     sender?: ConversationMessageSender,
   ): Effect.Effect<unknown, AgentLifecycleFailed>;
-  interrupt(agentId: string, turnId: string): Effect.Effect<void, AgentLifecycleFailed>;
+  interrupt(
+    agentId: string,
+    turnId: string,
+    executionThreadId?: string,
+    options?: { dropsQueued?: boolean },
+  ): Effect.Effect<void, AgentLifecycleFailed>;
 }
 
 export interface DynamicIslandRemoteAgent {
@@ -61,7 +66,7 @@ export const performDynamicIslandCriticalAction = Effect.fn("DynamicIsland.criti
   }
   if (action.type === "stop-agent") {
     return yield* action.serverId === LOCAL_SERVER_ID
-      ? local.interrupt(action.agentId, action.turnId)
+      ? local.interrupt(action.agentId, action.turnId, undefined, { dropsQueued: true })
       : remote
           .request(action.serverId, TEAM_API_ROUTES.agent.interrupt(action.agentId), decodeVoid, {
             method: "POST",
