@@ -184,6 +184,11 @@ import { AppearanceService } from "./appearance-service";
 import { ApprovalAutomation, readApprovalAutomation } from "./approval-automation-store";
 import { AttachmentPreviews } from "./attachment-previews";
 import { AutomationServer } from "./automation-server";
+import {
+  type BackgroundCompactionControl,
+  backgroundCompactionControl,
+  createBackgroundCompactionPreferenceStore,
+} from "./background-compaction-preference-store";
 import { listBackgroundProcesses, stopBackgroundProcess } from "./background-processes";
 import { BillingDesktopService } from "./billing-service";
 import { managedBitwardenCli } from "./bitwarden-cli-installer";
@@ -594,6 +599,7 @@ const SERVER_PERSONALITY_PREFERENCE_FILE = "openbot-server-personality-v1.json";
 const PROMPT_CACHE_TTL_PREFERENCE_FILE = "openbot-prompt-cache-ttl-v1.json";
 const CLAUDE_USER_SETUP_PREFERENCE_FILE = "openbot-claude-user-setup-v1.json";
 const CACHE_EXPIRY_COMPACTION_PREFERENCE_FILE = "openbot-cache-expiry-compaction-v1.json";
+const BACKGROUND_COMPACTION_PREFERENCE_FILE = "openbot-background-compaction-v1.json";
 const MEDIA_APPROVAL_CREDITS_PREFERENCE_FILE = "openbot-media-approval-credits-v1.json";
 const CREDIT_ASKS_MUTED_PREFERENCE_FILE = "openbot-credit-asks-muted-v1.json";
 const CRM_PREFERENCE_FILE = "openbot-crm-v1.json";
@@ -818,6 +824,7 @@ export interface ApplicationServices {
   promptCacheTtl: PromptCacheTtlPreferenceStore;
   claudeUserSetup: ClaudeUserSetupControl;
   cacheExpiryCompaction: CacheExpiryCompactionControl;
+  backgroundCompaction: BackgroundCompactionControl;
   mediaApprovalCredits: MediaApprovalCreditsControl;
   creditAsks: CreditAsksControl;
   claudeCompactWindow: ClaudeCompactWindowControl;
@@ -1681,6 +1688,9 @@ export async function createApplicationServices({
   const cacheExpiryCompaction = createCacheExpiryCompactionPreferenceStore(
     join(app.getPath("userData"), CACHE_EXPIRY_COMPACTION_PREFERENCE_FILE),
   );
+  const backgroundCompaction = createBackgroundCompactionPreferenceStore(
+    join(app.getPath("userData"), BACKGROUND_COMPACTION_PREFERENCE_FILE),
+  );
   const mediaApprovalCredits = createMediaApprovalCreditsPreferenceStore(
     join(app.getPath("userData"), MEDIA_APPROVAL_CREDITS_PREFERENCE_FILE),
   );
@@ -1735,6 +1745,7 @@ export async function createApplicationServices({
       promptCacheTtl.load(),
       claudeUserSetup.load(),
       cacheExpiryCompaction.load(),
+      backgroundCompaction.load(),
       mediaApprovalCredits.load(),
       creditAsksMuted.load(),
       crmPreference.load(),
@@ -2306,6 +2317,7 @@ export async function createApplicationServices({
     usageReportWorkerPath: join(__dirname, "usage-report-worker.js"),
     finishCheck: true,
     cacheExpiryCompaction: () => cacheExpiryCompaction.get().enabled,
+    backgroundCompaction: () => backgroundCompaction.get().enabled,
     mediaApprovalCredits: () => mediaApprovalCredits.get(),
     creditAsks,
     visualPreview: new ChatVisualPreviewer(),
@@ -2553,6 +2565,9 @@ export async function createApplicationServices({
   const agentMemoryLimitSetting = reloadingAgentMemoryLimit(agentMemoryLimit, service);
   promptCacheTtl.onChange(() => service.notifyProviderSettingsChanged());
   const cacheExpiryCompactionSetting = cacheExpiryCompactionControl(cacheExpiryCompaction);
+  const backgroundCompactionSetting = backgroundCompactionControl(backgroundCompaction, (enabled) =>
+    service.backgroundCompactionChanged(enabled),
+  );
   const claudeUserSetupSetting = claudeUserSetupControl(claudeUserSetup, () => service.notifyProviderSettingsChanged());
   const claudeCompactWindowSetting = claudeCompactWindowControl(claudeCompactWindow, () =>
     service.notifyProviderSettingsChanged(),
@@ -3412,6 +3427,10 @@ export async function createApplicationServices({
         get: () => cacheExpiryCompaction.get().enabled,
         set: (enabled) => cacheExpiryCompactionSetting.set(enabled),
       },
+      backgroundCompaction: {
+        get: () => backgroundCompaction.get().enabled,
+        set: (enabled) => backgroundCompactionSetting.set(enabled),
+      },
       mediaApprovalCredits: {
         get: () => mediaApprovalCredits.get(),
         set: (setting) => mediaApprovalCreditsSetting.set(setting),
@@ -3782,6 +3801,7 @@ export async function createApplicationServices({
       promptCacheTtl,
       claudeUserSetup: claudeUserSetupSetting,
       cacheExpiryCompaction: cacheExpiryCompactionSetting,
+      backgroundCompaction: backgroundCompactionSetting,
       mediaApprovalCredits: mediaApprovalCreditsSetting,
       creditAsks,
       claudeCompactWindow: claudeCompactWindowSetting,

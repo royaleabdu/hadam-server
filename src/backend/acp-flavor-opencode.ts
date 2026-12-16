@@ -336,7 +336,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   leadingTaggedThoughts: true,
   unsentBackgroundTurns: true,
   backgroundJobTurns: true,
-  contextCompaction: "handoff",
+  contextCompaction: "events",
   reopenKeepsPrompts: true,
   keepsFailedPrompts: true,
   modelRetryUpdate: isOpenCodeTimeoutRetry,

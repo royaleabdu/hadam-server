@@ -286,6 +286,8 @@ async function buildStack(): Promise<Stack> {
   let headlessLocalSkillTools: LocalSkillTools | undefined;
   // 0.90 mail tools: handle email untuk AgentService (di-set sesudah email dibuat).
   let headlessEmailHandle: ReturnType<typeof createEmailService> | null = null;
+  // 0.90 background compaction: getter switch (diisi dari admin builder; default off).
+  let headlessBackgroundCompactionEnabled: (() => boolean) = () => false;
   let headlessContextCompactionSize: ((provider: string) => number | null) | undefined;
   let headlessMcpAccess: ((mcpServerId: string, agentId: string | null) => boolean) | undefined;
   let headlessMcpServerOwners:
@@ -335,6 +337,8 @@ async function buildStack(): Promise<Stack> {
     agentApiKeys,
     // 0.90 mail tools: handle email di-set setelah createEmailService (di bawah).
     email: () => headlessEmailHandle,
+    // 0.90 background compaction: switch dari store admin headless (late binding).
+    backgroundCompaction: () => headlessBackgroundCompactionEnabled(),
     approvalAutomation,
     contextCompactionSize: (provider) => headlessContextCompactionSize?.(provider) ?? null,
     offProviders: providerServiceOptions.offProviders,
@@ -479,6 +483,8 @@ async function buildStack(): Promise<Stack> {
   };
   headlessLocalSkillTools = adminServices.localSkillTools;
   headlessContextCompactionSize = adminServices.contextCompactionSize;
+  if (adminServices.admin.backgroundCompaction)
+    headlessBackgroundCompactionEnabled = () => adminServices.admin.backgroundCompaction!.get().enabled;
   // Workflow (opsi B): aktifkan kapabilitas workflow.
   const workflows = await buildHeadlessWorkflows({ agents, mailbox, database, email: () => headlessEmailHandle });
 

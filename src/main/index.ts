@@ -1113,6 +1113,7 @@ function registerIpcHandlers({
       promptCacheTtl,
       claudeUserSetup,
       cacheExpiryCompaction,
+    backgroundCompaction,
       mediaApprovalCredits,
       claudeCompactWindow,
       providerEnvironment,

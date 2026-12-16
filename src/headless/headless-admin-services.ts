@@ -49,6 +49,11 @@ import { localTimezone } from "../backend/agent/routine-tools";
 import { createAgentHostSettings } from "../main/agent-host-settings";
 import { BusyMessageModePreferenceStore } from "../main/busy-message-mode-preference-store";
 import { createAgentDefaultsPreferenceStore } from "../main/agent-defaults-preference-store";
+import {
+  type BackgroundCompactionControl,
+  backgroundCompactionControl,
+  createBackgroundCompactionPreferenceStore,
+} from "../main/background-compaction-preference-store";
 import type { McpAccessControl } from "../main/mcp-access-store";
 
 export interface HeadlessAdminServices {
@@ -89,6 +94,12 @@ export interface HeadlessAdminServices {
      * agent-memory-source-v1). Dibangun setelah MCP services karena butuh McpAccessControl.
      */
     agentHost?: ReturnType<typeof createAgentHostSettings>;
+    /**
+     * 0.90 background compaction: switch server (gate background-compaction-v1).
+     * Tanpa ini kapabilitas mati di headless dan APK/desktop joined tidak bisa
+     * menyalakannya. Callback changed memanggil AgentService.backgroundCompactionChanged.
+     */
+    backgroundCompaction?: BackgroundCompactionControl;
   };
 }
 
@@ -221,6 +232,16 @@ export async function buildHeadlessAdminServices(options: {
     () => undefined,
   );
 
+  // 0.90 background compaction: store + control headless; changed diteruskan ke
+  // AgentService (drop semua preparation saat dimatikan) seperti desktop.
+  const backgroundCompactionStore = createBackgroundCompactionPreferenceStore(
+    join(dataDir, "openbot-background-compaction-v1.json"),
+  );
+  await Effect.runPromise(backgroundCompactionStore.load());
+  const backgroundCompaction = backgroundCompactionControl(backgroundCompactionStore, (enabled) =>
+    agents.backgroundCompactionChanged(enabled),
+  );
+
   // Folder: tanpa ini kapabilitas agent-folders-v1/channel-folders-v1 mati dan APK
   // tidak bisa membuat folder agent (desktop memasangnya di application-services).
   const folders = createAgentFolders({ service: agents, userDataPath: dataDir });
@@ -289,6 +310,7 @@ export async function buildHeadlessAdminServices(options: {
       agentLimit,
       contextCompactionSizes,
       timezone,
+      backgroundCompaction,
       ...(agentHost ? { agentHost } : {}),
       ...(options.providers ? { providers: options.providers } : {}),
     },
