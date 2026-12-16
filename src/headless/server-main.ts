@@ -480,7 +480,7 @@ async function buildStack(): Promise<Stack> {
   headlessLocalSkillTools = adminServices.localSkillTools;
   headlessContextCompactionSize = adminServices.contextCompactionSize;
   // Workflow (opsi B): aktifkan kapabilitas workflow.
-  const workflows = await buildHeadlessWorkflows({ agents, mailbox, database });
+  const workflows = await buildHeadlessWorkflows({ agents, mailbox, database, email: () => headlessEmailHandle });
 
   const eventsServices = await buildHeadlessEventsServices({
     services: agents,
