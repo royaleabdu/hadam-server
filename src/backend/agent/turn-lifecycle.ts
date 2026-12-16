@@ -844,6 +844,32 @@ export class TurnLifecycle {
     return this.#completingTurns.has(turnId);
   }
 
+  forgetBackgroundWork(externalThreadId: string): void {
+    if (this.#waitingThreads.delete(externalThreadId)) this.#hooks.emitRuntimeSnapshot();
+  }
+
+  endThreadWork(externalThreadId: string): void {
+    const agentId = this.#conversation.agentForThread(externalThreadId);
+    if (agentId) this.#stopThreadSubagents(agentId, externalThreadId);
+    this.forgetBackgroundWork(externalThreadId);
+  }
+
+  #stopThreadSubagents(agentId: string, externalThreadId: string): void {
+    const now = new Date().toISOString();
+    for (const turnId of [...(this.#subagentTurns.get(agentId) ?? [])]) {
+      if (this.#runningTurns.get(turnId)?.threadId !== externalThreadId) continue;
+      const id = `${turnId}:subagents`;
+      const snapshot = this.#conversation.ensureSnapshot(agentId, externalThreadId);
+      const message =
+        snapshot.messages.find((candidate) => candidate.id === id) ??
+        this.#store.database.readConversationMessages(agentId, snapshot.threadId, [id])[0];
+      const subagents = structuredClone(message?.subagents);
+      if (subagents && stopRunningSubagents(subagents, now, { background: true }))
+        this.#applySubagents(agentId, externalThreadId, turnId, subagents);
+      else if (this.#trackSubagents(agentId, turnId, subagents)) this.#hooks.emitRuntimeSnapshot();
+    }
+  }
+
   #closeRoutineSession(externalThreadId: string, archive: boolean): Effect.Effect<void> {
     const routine = this.#conversation.isRoutineSession(externalThreadId);
     return this.#hooks.closeRoutineSession(externalThreadId, archive).pipe(
